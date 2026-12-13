@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bettingEvidence, bettingLowerBound, prng } from '../../src/stats/index.ts';
+import { bettingEvidence, bettingLowerBound, prng, seedFor } from '../../src/stats/index.ts';
 
 const repeat = (n: number, value: number): number[] => new Array<number>(n).fill(value);
 const bound = (diffs: readonly number[]) => Number(bettingLowerBound(diffs, 0.025).toFixed(3));
@@ -22,7 +22,41 @@ test('the bound does not depend on the order of the tasks', () => {
   const r = prng(5);
   const diffs = Array.from({ length: 60 }, () => Math.round(r() * 4 - 2) / 2);
   const reversed = diffs.toReversed();
-  assert.equal(bettingLowerBound(diffs, 0.025), bettingLowerBound(reversed, 0.025));
+  // The fixed grid makes the order irrelevant up to rounding.
+  assert.ok(Math.abs(bettingLowerBound(diffs, 0.025) - bettingLowerBound(reversed, 0.025)) < 1e-12);
+  const evidence = bettingEvidence(diffs, -0.1);
+  assert.ok(Math.abs(bettingEvidence(reversed, -0.1) / evidence - 1) < 1e-12);
+});
+
+test('n differences of 0 at μ0 = −m give the closed form (1/100) Σ_g (1 + (g/100) m/(1 − m))^n', () => {
+  for (const n of [1, 5, 44, 104, 300]) {
+    for (const m of [0.01, 0.05, 0.2, 0.5]) {
+      let sum = 0;
+      for (let g = 1; g <= 100; g++) sum += (1 + ((g / 100) * m) / (1 - m)) ** n;
+      const expected = sum / 100;
+      const actual = bettingEvidence(repeat(n, 0), -m);
+      assert.ok(
+        Math.abs(actual / expected - 1) < 1e-9,
+        `n = ${n}, m = ${m}: ${actual} vs ${expected}`,
+      );
+    }
+  }
+});
+
+test('coverage: with a true mean of exactly −0.05, E ≥ 40 in at most 2.5% of simulated sets', () => {
+  const rnd = prng(seedFor('betting coverage'));
+  const mean = (p: number) => {
+    let wins = 0;
+    for (let j = 0; j < 3; j++) if (rnd() < p) wins++;
+    return wins / 3;
+  };
+  const sets = 2000;
+  let shown = 0;
+  for (let s = 0; s < sets; s++) {
+    const diffs = Array.from({ length: 44 }, () => mean(0.55) - mean(0.6));
+    if (bettingEvidence(diffs, -0.05) >= 40) shown++;
+  }
+  assert.ok(shown / sets <= 0.025, `${shown} of ${sets} sets showed non-inferiority`);
 });
 
 test('the evidence falls as μ0 rises, and the bound is −1 when every difference is −1', () => {

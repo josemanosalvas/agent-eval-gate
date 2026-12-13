@@ -18,7 +18,7 @@ Within each task, the candidate's runs are exchangeable with the baseline's. Thi
 **Test.** Two-sided: $p = \min(1,\ 2 \min(p_\le, p_\ge))$.
 
 - resolved: exact stratified conditional test. Given task $i$'s margins ($k^b_i$, $k^c_i$ and $s_i$ successes in all), the candidate's success count is hypergeometric, and $D$ is linear in it, so the exact null distribution of $D$ is the convolution of the per-task distributions on an integer lattice. It is the exact test of a 2×2×K table with $D$ as statistic, and exact McNemar with one run per side. If the run counts make the lattice wider than $2^{23}$ points, the Monte Carlo test below is used instead.
-- the other measures: Monte Carlo relabeling. Each of $B = 10\,000$ draws relabels the runs within every task at random, keeping both run counts, and recomputes the statistic; $p_\le = (1 + \#\{\text{draws} \le \text{observed}\}) / (B + 1)$, and $p_\ge$ likewise, so no p is 0 (Phipson & Smyth 2010). Draws within a relative $10^{-9}$ of the observed value count as equal to it.
+- the other measures: Monte Carlo relabeling. Each of $B = 10\,000$ draws relabels the runs within every task at random, keeping both run counts, and recomputes the statistic; $p_\le = (1 + \#\{\text{draws} \le \text{observed}\}) / (B + 1)$, and $p_\ge$ likewise, so no p is 0 (Phipson & Smyth 2010). Draws within $10^{-9}$ times the largest absolute value among the observed statistic and the draws count as equal to the observed value.
 
 **Bootstrap interval.** Percentile bootstrap over tasks: $10\,000$ resamples of the $n$ tasks with replacement, each task keeping its runs; the central $1 - \alpha$ interval of the statistic from order statistics, shown on the change scale. None with fewer than two tasks.
 
@@ -28,7 +28,7 @@ $$\text{band} = r \sqrt{\frac{\operatorname{mean}_i 1/k^c_i + \operatorname{mean
 
 When some task has fewer than two counted baseline runs, $h = 0$, there is no band, and the report is uncalibrated.
 
-**Smallest detectable change.** $\delta = (z_{1-\alpha/2} + z_{0.8})\, \sigma_0$, the change found with 80% power, where $\sigma_0$ is the standard deviation of the statistic under the null: for resolved with the exact test, $\sigma_0^2 = \frac{1}{n^2} \sum_i \left(\frac{N_i}{k^b_i k^c_i}\right)^2 \frac{k^c_i s_i (N_i - s_i)(N_i - k^c_i)}{N_i^2 (N_i - 1)}$ with $N_i = k^b_i + k^c_i$; otherwise the standard deviation over the $B$ relabeling draws (Miller 2024, eq. 10, conditional on the tasks). Normal quantiles use AS 241 (Wichura 1988). It is not reported when $\delta = 0$; for resolved also when $p_{\min} > \alpha$ or $\delta \ge 1$ (100 points).
+**Smallest detectable change.** $\delta = (z_{1-\alpha/2} + z_{0.8})\, \sigma_0$, the change found with 80% power, where $\sigma_0$ is the standard deviation of the statistic under the null: for resolved with the exact test, $\sigma_0^2 = \frac{1}{n^2} \sum_i \left(\frac{N_i}{k^b_i k^c_i}\right)^2 \frac{k^c_i s_i (N_i - s_i)(N_i - k^c_i)}{N_i^2 (N_i - 1)}$ with $N_i = k^b_i + k^c_i$; otherwise the standard deviation over the $B$ relabeling draws (Miller 2024, eq. 10, conditional on the tasks). Normal quantiles use AS 241 (Wichura 1988). It is computed before the Holm correction and without the noise band. It is not reported when $\delta = 0$; for resolved also when $p_{\min} > \alpha$ or $\delta \ge 1$ (100 points).
 
 **Smallest attainable p.** For resolved with the exact test, $p_{\min} = \min(1,\ 2 \min(P(D = D_{\min}), P(D = D_{\max})))$ over the null distribution; with one run per side on every task and $d$ tasks whose two runs differ, $p_{\min} = 2 \cdot 0.5^d$. When $p_{\min} > \alpha$, the report says no change could have been detected. The Monte Carlo test cannot give less than $2/(B+1)$; it reports no $p_{\min}$.
 
@@ -40,9 +40,11 @@ With $d_i = \bar c_i - \bar b_i \in [-1, 1]$, the evidence against $H_0$: the me
 
 $$E(\mu_0) = \frac{1}{100} \sum_{g=1}^{100} \prod_i \bigl(1 + \lambda_g (d_i - \mu_0)\bigr), \qquad \lambda_g = \frac{g/100}{1 + \mu_0}.$$
 
-Every factor is $\ge 0$. With independent tasks, each product has expectation $\le 1$ under $H_0$ (the inequality of arithmetic and geometric means), so by Markov's inequality $P(E(\mu_0) \ge 1/a) \le a$ for any number of tasks. $E$ falls as $\mu_0$ rises; the lower bound at level $a$ is the largest $\mu_0$ with $E(\mu_0) \ge 1/a$, found by bisection, and $-1$ when none qualifies. The fixed grid of bets makes it independent of task order and needs no seed.
+Every factor is $\ge 0$. With independent tasks, each product has expectation $\le 1$ under $H_0$ (the inequality of arithmetic and geometric means), so by Markov's inequality $P(E(\mu_0) \ge 1/a) \le a$ for any number of tasks. $E$ falls as $\mu_0$ rises; the lower bound at level $a$ is the largest $\mu_0$ with $E(\mu_0) \ge 1/a$, found by bisection, and $-1$ when none qualifies. The fixed grid of bets makes it independent of task order up to rounding and needs no seed. The bound assumes run counts that do not depend on outcomes.
 
 resolved is **non-inferior** when $E(-\text{margin}) \ge 2/\alpha$, a one-sided test at $\alpha/2$, the low end of a two-sided $1 - \alpha$ interval. The report gives the bound at $a = \alpha/2$.
+
+The bound and the test answer different questions: the test rejects that runs are exchangeable within tasks; the bound limits the mean difference without assuming a distribution, and is wider. A measure can therefore have moved better while its bound does not exclude a drop. The bound decides only the cost and time route.
 
 ## Multiplicity, moved, verdict
 
@@ -67,7 +69,7 @@ Comparisons of a bootstrap interval with a margin or tolerance allow $10^{-9}$ o
 
 Each rule, then why it exists.
 
-- **Re-grades.** sbp rows of one session (same start and end) are one run, graded by the last row. A re-grade is not a new run; counting it would add a repeat that never ran.
+- **Re-grades.** sbp rows of one session (same start and end) are one run, graded by the row with the latest `graded_at`; rows without one rank first, and ties go to the later line. A re-grade is not a new run; counting it would add a repeat that never ran.
 - **Infrastructure failures.** sbp sessions with no output tokens, no cost and an empty patch are `infra_error`; the earliest real session of a run, by `started_at`, counts and later ones are set aside. Neutral `ok` runs with `cost_usd` 0 are refused when cost is compared; an unresolved one is probably an infrastructure failure. The agent never ran, so the run says nothing about the setup; counted as a task failure, it charges an outage to the setup that had it.
 - **Void runs.** `void` and `infra_error` runs are not counted, and a task with no counted run is refused. A run that broke a rule does not measure the task.
 - **Selective reruns.** Extra repeats only on tasks unresolved at their lowest repeat are refused. Rerunning only failures gives them more chances and inflates the resolve rate.
@@ -82,7 +84,8 @@ Each rule, then why it exists.
 - The noise band measures rerun noise within the baseline's repeats. It does not see drift between batches run at different times, nor the effect of harmless prompt changes.
 - The rescaling of the band matches the variance exactly only for a mean difference with the same run counts on every task; for the log ratio and for unequal run counts it is an approximation.
 - Bootstrap intervals are too narrow when few tasks differ (Bowyer, Aitchison & Ivanova 2025). A change is therefore called on the tests, never on an interval excluding 0, and a report can show such an interval next to "no change detected". The non-inferiority of tests_broken and quality and the tolerance decisions still rest on these intervals.
-- The betting bound of resolved is conservative: in simulation at the boundary it claims non-inferiority in about 0.1 to 0.3% of runs against a nominal 2.5%, and it needs roughly two to three times the tasks an asymptotic interval would.
+- The betting bound of resolved is conservative: in simulation at the boundary it claims non-inferiority in at most about 0.6% of runs, often none, against a nominal 2.5%, and it needs about two to four times the tasks an asymptotic interval would.
+- Each family is held at alpha separately. With tolerances declared, identical setups can fail the gate more often than alpha/2: about 6% in simulation with a tolerance of 0 on cost and time and three repeats.
 - Exact conditional tests are conservative: the attained level is at most $\alpha$, often below it.
 - The seeded draws make results reproducible, not exact: the Monte Carlo p-values, intervals and bands are estimates.
 

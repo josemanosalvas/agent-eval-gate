@@ -21,7 +21,7 @@ Options:
 Exit codes:
   0  the gate passed
   1  the gate failed: the verdict is worse, or only different with --fail-on different
-  2  invalid usage, input or configuration
+  2  invalid usage, input or configuration, or an internal error
 `;
 
 /** What a comparing command line asks for; the flags are absent unless given. */

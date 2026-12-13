@@ -1,7 +1,7 @@
 import { DEFAULTS, configSchema, type Config } from './config.ts';
 import { apart, bootstrapText, changeText, halfWidthText, intervalText, pText } from './format.ts';
 import type { Comparison, Measure, Run } from './records/index.ts';
-import { fieldProblems } from './records/issues.ts';
+import { count, fieldProblems } from './records/issues.ts';
 import type { MeasureRow, Result, SetupInfo, Verdict } from './result.ts';
 import {
   bettingEvidence,
@@ -102,14 +102,15 @@ function analyze(
   let pMin: number | null = null;
   let informative: number | null = null;
   if (measure === 'resolved') {
-    informative = informativeTasks(tasks);
     try {
       const exact = exactBinaryTest(tasks);
       test = exact;
       method = 'exact';
       pMin = exact.pMin;
+      informative = exact.informativeTasks;
     } catch (error) {
       if (!(error instanceof RangeError && error.message.includes('too fine'))) throw error;
+      informative = informativeTasks(tasks);
     }
   }
   test ??= permutationTest(tasks, statistic, `${measure}:test`);
@@ -143,8 +144,6 @@ function analyze(
 function setupInfo(name: string, counts: readonly number[]): SetupInfo {
   return { name, runsPerTask: { min: Math.min(...counts), max: Math.max(...counts) } };
 }
-
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 /** Whether the gate passes for `verdict` when it fails from `failOn` on. */
 export function gatePassed(verdict: Verdict, failOn: 'worse' | 'different'): boolean {

@@ -1,3 +1,4 @@
+import { count } from './issues.ts';
 import type { Problem, Run } from './types.ts';
 
 /** What a comparison can measure; `resolved` always, the others when every counted run has them. */
@@ -37,7 +38,6 @@ const listed = (items: readonly string[]) =>
     ? `${items.slice(0, SHOWN).join(', ')} and ${items.length - SHOWN} more`
     : items.join(', ');
 const where = (run: Run) => `${run.source.file}:${run.source.line}`;
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 const agree = (n: number, singular: string, plural: string) => (n === 1 ? singular : plural);
 
 const OPTIONAL_MEASURES = [

@@ -78,6 +78,23 @@ test('input errors exit 2 with an empty stdout and every error on stderr, withou
   assert.ok(!result.err.includes('Usage:'));
 });
 
+test('an unexpected error exits 2 with one internal-error line on stderr and nothing on stdout', (t) => {
+  const { dir, records } = setup(t, same);
+  let out = '';
+  let err = '';
+  const code = run(
+    [records, ...names],
+    dir,
+    () => {
+      throw new TypeError('boom');
+    },
+    (text) => (err += text),
+  );
+  assert.equal(code, 2);
+  assert.equal(out, '');
+  assert.equal(err, 'agent-eval-gate: internal error: boom\n');
+});
+
 test('selective reruns are an input error that names the repeats to use', (t) => {
   const { dir, records } = setup(t, { resolved: (task) => task > 0 });
   writeFileSync(

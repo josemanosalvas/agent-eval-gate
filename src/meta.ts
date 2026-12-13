@@ -6,7 +6,7 @@ export const ExitCode = {
   Passed: 0,
   /** The gate failed. */
   Failed: 1,
-  /** Invalid usage, input or configuration. */
+  /** Invalid usage, input or configuration, or an internal error. */
   Usage: 2,
 } as const;
 

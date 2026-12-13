@@ -1,5 +1,8 @@
 import type { z } from 'zod';
 
+/** A count with its noun, pluralised: `1 task`, `2 tasks`. */
+export const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
 /** One field of a record that failed validation. */
 export interface FieldProblem {
   readonly path: string;

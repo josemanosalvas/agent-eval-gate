@@ -48,9 +48,9 @@ A measure **moved** when its two-sided test passes at alpha (0.05) after the Hol
 | better         | not worse, and a quality measure moved better; or cost or time moved better, neither moved worse, and every quality measure is shown **non-inferior**  |
 | only different | anything else                                                                                                                                          |
 
-**Non-inferior** means a drop larger than the measure's margin is excluded. For resolved, by a lower confidence bound on the mean per-task difference that holds for any number of tasks; at alpha 0.05 it takes 104 tasks with no difference to exclude a drop of 5 points. For tests_broken and quality, by the bootstrap interval, and only when a margin is declared.
+**Non-inferior** means a drop larger than the measure's margin is excluded. For resolved, by a lower confidence bound on the mean per-task difference that holds for any number of tasks. The bound is demanding: at alpha 0.05 a 5-point margin needs 104 tasks when every task gives identical results in both setups, and several hundred to a few thousand with ordinary run-to-run variation. For tests_broken and quality, by the bootstrap interval, and only when a margin is declared.
 
-In a report, **uncalibrated** means some baseline task has fewer than two counted runs, so no noise band exists and changes are called on the tests alone. **None could have been** (detected) means so few tasks had differing resolve outcomes that the smallest p the exact test can give is above alpha. **detectable** is the smallest change the test finds with 80% power; it is a dash when it is 0; for resolved also when no result could pass the test or the change would be 100 points or more. The exact method and its limits are in [docs/method.md](docs/method.md).
+In a report, **uncalibrated** means some baseline task has fewer than two counted runs, so no noise band exists and changes are called on the tests alone. **None could have been** (detected) means so few tasks had differing resolve outcomes that the smallest p the exact test can give is above alpha. **detectable** is the smallest change the test finds with 80% power, before the Holm correction and without the noise band; it is a dash when it is 0; for resolved also when no result could pass the test or the change would be 100 points or more. The exact method and its limits are in [docs/method.md](docs/method.md).
 
 ## Records
 
@@ -69,7 +69,7 @@ One JSON object per line, in one file or several; the optional field `schema` is
 | `quality`      | no                    | number, higher is better                                                      |
 | `fingerprint`  | no                    | object of strings, numbers or booleans: what was shipped                      |
 
-Rows with `"schema": "plan-execute-evals/sbp-result@1"`, the format the `orchestrator-bench` benchmark publishes, are read directly: `arm` is the setup, re-grades of one session count once, the earliest session of a run by `started_at` that was not an infrastructure failure counts, sessions with no output tokens, no cost and an empty patch are `infra_error`, and the fingerprint is built from the versions, models, thinking levels and prompt hashes in the row.
+Rows with `"schema": "plan-execute-evals/sbp-result@1"`, the format the `orchestrator-bench` benchmark publishes, are read directly: `arm` is the setup, re-grades of one session count once, as the one latest by `graded_at`, the earliest session of a run by `started_at` that was not an infrastructure failure counts, sessions with no output tokens, no cost and an empty patch are `infra_error`, and the fingerprint is built from the versions, models, thinking levels and prompt hashes in the row.
 
 Refused with exit code 2:
 
@@ -108,7 +108,7 @@ The config file, with every default, a margin on quality and a tolerance on cost
 
 `alpha` is from 0.001 to 0.2. A **margin** is how far a quality measure may fall and still count as non-inferior: for resolved a fraction of tasks below 1 (0.05 is 5 points), for tests_broken in tests, for quality in score. tests_broken and quality have no default margin; without one, a cost or time gain cannot make the verdict better. A **tolerance** is a relative increase of cost or time; there is none by default. Every measure but `resolved` can be set to `"off"`. Command-line flags override the file.
 
-Formats: `text` (coloured on a terminal unless `NO_COLOR` is set), `markdown` for a CI job summary, and `json` with `schemaVersion`, `verdict`, `passed`, every number in the report, and per measure the margin or tolerance in force and, for quality measures, the non-inferiority bound and whether it was shown. Exit codes: 0 when the gate passes; 1 when the verdict is worse, or only different with `--fail-on different`; 2 for invalid usage, input or configuration, with the errors on stderr.
+Formats: `text` (coloured on a terminal unless `NO_COLOR` is set), `markdown` for a CI job summary, and `json` with `schemaVersion`, `verdict` (`better`, `worse` or `different`), `passed`, every number in the report, and per measure the margin or tolerance in force and, for quality measures, the non-inferiority bound and whether it was shown; the bound decides only the cost and time route. Exit codes: 0 when the gate passes; 1 when the verdict is worse, or only different with `--fail-on different`; 2 for invalid usage, input or configuration, or an internal error, with the errors on stderr.
 
 ## CI
 

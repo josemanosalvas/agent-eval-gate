@@ -10,7 +10,15 @@
     "coding-agent",
     "evaluation"
   ],
+  "homepage": "https://github.com/josemanosalvas/agent-eval-gate#readme",
+  "bugs": {
+    "url": "https://github.com/josemanosalvas/agent-eval-gate/issues"
+  },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josemanosalvas/agent-eval-gate.git"
+  },
   "bin": {
     "agent-eval-gate": "./dist/cli.js"
   },

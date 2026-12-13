@@ -51,7 +51,8 @@ function execute(
 
 /**
  * Runs the command line `argv` and returns the exit code. The report goes to
- * `out`; with exit code 2 only `err` is written, one line per error. The
+ * `out`; with exit code 2 only `err` is written, one line per error, and an
+ * unexpected error is one line `internal error: <message>`. The
  * configuration file is looked for in, and `--config` resolved against, `cwd`.
  */
 export function run(
@@ -75,8 +76,13 @@ export function run(
       try {
         return execute(command.options, cwd, out, err);
       } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        err(`agent-eval-gate: cannot compare these records: ${error.message}\n`);
+        // Exit code 1 means the gate failed, so an unexpected error must not escape as one.
+        if (error instanceof RangeError) {
+          err(`agent-eval-gate: cannot compare these records: ${error.message}\n`);
+        } else {
+          const message = error instanceof Error ? error.message : String(error);
+          err(`agent-eval-gate: internal error: ${message}\n`);
+        }
         return ExitCode.Usage;
       }
   }

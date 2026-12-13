@@ -57,7 +57,7 @@ export function bettingEvidence(diffs: readonly number[], mu0: number): number {
  * independent differences d_i ∈ [−1, 1]: the largest μ0 with E(μ0) ≥ 1/a
  * (see `bettingEvidence`), found by bisection, or −1 when none qualifies. It
  * exceeds the true mean with probability at most `a`, for any number of
- * tasks; the fixed grid of bets makes it independent of task order.
+ * tasks; the fixed grid of bets makes it independent of task order up to rounding.
  */
 export function bettingLowerBound(diffs: readonly number[], a: number): number {
   check(diffs);
