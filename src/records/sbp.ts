@@ -25,6 +25,7 @@ export const sbpRowSchema = z.object({
   rep: z.int().min(1),
   started_at: aTime,
   ended_at: z.string(),
+  graded_at: aTime.optional(),
   wall_clock_ms: z.number().min(0),
   resolved: z.boolean(),
   void: text,
@@ -76,6 +77,10 @@ export interface SbpEntry {
 
 const session = (row: SbpRow) => `${row.started_at}|${row.ended_at}`;
 
+// When a row was graded; a row without a time ranks before every row with one.
+const gradedAt = (row: SbpRow) =>
+  row.graded_at === undefined ? Number.NEGATIVE_INFINITY : timeOf(row.graded_at);
+
 // The agent never ran: no output token, no cost and an empty patch.
 function isInfrastructureFailure(row: SbpRow): boolean {
   const output = (row.usage.by_model_phase ?? []).reduce((n, m) => n + (m.output ?? 0), 0);
@@ -115,7 +120,7 @@ function fingerprintOf(row: SbpRow): Record<string, string> {
   return plainRecord(entries);
 }
 
-/** One agent session of a run id: its last row is its grade. */
+/** One agent session of a run id: its row graded last is its grade. */
 interface Session {
   grade: SbpEntry;
   readonly firstLine: number;
@@ -124,7 +129,8 @@ interface Session {
 
 /**
  * Turns the rows of one file into runs, one per run id. Rows with the same start and end
- * are one agent session and its last row is its grade; the earliest session by `started_at`
+ * are one agent session and its grade is the row with the latest `graded_at` (rows without
+ * one rank first, ties go to the later line); the earliest session by `started_at`
  * (ties by first line) that was not an infrastructure failure counts and later ones are set
  * aside, wherever they stand in the file. A run id with no real session becomes an
  * `infra_error` run, taken from its latest session.
@@ -135,8 +141,9 @@ export function adaptSbpRows(entries: readonly SbpEntry[], file: string): Run[] 
     const sessions = byRunId.get(entry.row.run_id) ?? new Map<string, Session>();
     const key = session(entry.row);
     const known = sessions.get(key);
-    if (known) known.grade = entry;
-    else {
+    if (known) {
+      if (gradedAt(entry.row) >= gradedAt(known.grade.row)) known.grade = entry;
+    } else {
       sessions.set(key, {
         grade: entry,
         firstLine: entry.line,

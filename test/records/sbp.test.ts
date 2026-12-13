@@ -10,6 +10,7 @@ interface RowOptions {
   start?: string;
   end?: string;
   resolved?: boolean;
+  gradedAt?: string | null;
   void?: string | null;
   output?: number;
   cost?: number;
@@ -26,7 +27,7 @@ function row(o: RowOptions = {}) {
     rep: o.rep ?? 1,
     started_at: o.start ?? '2030-01-01T10:00:00.000Z',
     ended_at: o.end ?? '2030-01-01T10:05:00.000Z',
-    graded_at: '2030-01-01T11:00:00.000Z',
+    ...(o.gradedAt === null ? {} : { graded_at: o.gradedAt ?? '2030-01-01T11:00:00.000Z' }),
     wall_clock_ms: 300000,
     resolved: o.resolved ?? true,
     void: o.void ?? null,
@@ -88,7 +89,7 @@ test('maps a row to a run', () => {
   ]);
 });
 
-test('re-grades of one session: the last row is its grade', () => {
+test('re-grades of one session with the same graded_at: the last row is its grade', () => {
   const { runs, file } = readLines([
     row({ resolved: false }),
     row({ resolved: true, void: 'broke a rule' }),
@@ -99,6 +100,42 @@ test('re-grades of one session: the last row is its grade', () => {
     [runs[0]!.status, runs[0]!.resolved, runs[0]!.source],
     ['ok', true, { file, line: 3 }],
   );
+});
+
+test('re-grades of one session: the row with the latest graded_at is its grade', () => {
+  const early = row({ resolved: false, gradedAt: '2030-01-01T11:00:00Z' });
+  const late = row({ resolved: true, gradedAt: '2030-01-02T11:00:00Z' });
+  const other = row({ runId: 'b', task: 'example__repo-2', resolved: false });
+  const first = readLines([early, other, late]);
+  const swapped = readLines([late, other, early]);
+  const summary = (runs: typeof first.runs) =>
+    runs.map((r) => [r.task, r.status, r.resolved, r.costUsd]);
+  assert.deepEqual(summary(first.runs), [
+    ['example__repo-1', 'ok', true, 0.5],
+    ['example__repo-2', 'ok', false, 0.5],
+  ]);
+  assert.deepEqual(summary(swapped.runs), summary(first.runs));
+});
+
+test('re-grades: a row without graded_at ranks before one with it, and ties go to the later line', () => {
+  const dated = row({ resolved: true, gradedAt: '2030-01-01T11:00:00Z' });
+  const undated = row({ resolved: false, gradedAt: null });
+  assert.equal(readLines([dated, undated]).runs[0]!.resolved, true);
+  assert.equal(readLines([undated, dated]).runs[0]!.resolved, true);
+  assert.equal(
+    readLines([undated, row({ resolved: true, gradedAt: null })]).runs[0]!.resolved,
+    true,
+  );
+  assert.equal(
+    readLines([row({ resolved: true, gradedAt: null }), undated]).runs[0]!.resolved,
+    false,
+  );
+});
+
+test('graded_at must be a date and time', () => {
+  const { problems } = readLines([row({ gradedAt: 'yesterday' })]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!.message, /graded_at: must be a date and time/);
 });
 
 test('an infrastructure failure followed by a real session counts the real one', () => {
