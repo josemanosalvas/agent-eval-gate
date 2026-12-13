@@ -1,0 +1,48 @@
+{
+  "name": "agent-eval-gate",
+  "version": "0.1.0",
+  "description": "Compare two coding-agent setups on the same tasks and report one verdict: better, worse, or only different.",
+  "keywords": [
+    "agent",
+    "benchmark",
+    "ci",
+    "cli",
+    "coding-agent",
+    "evaluation"
+  ],
+  "license": "MIT",
+  "bin": {
+    "agent-eval-gate": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "schema"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build && publint"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "publint": "0.3.25",
+    "typescript": "7.0.2"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}
