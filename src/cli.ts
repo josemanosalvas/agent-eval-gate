@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { USAGE, parseCommandLine } from './args.ts';
-import { ExitCode, VERSION } from './index.ts';
+import { ExitCode, VERSION } from './meta.ts';
 
 const command = parseCommandLine(process.argv.slice(2));
 

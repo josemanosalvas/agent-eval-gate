@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "alpha": {
+      "description": "Significance level, also 1 − the level of intervals and noise bands. Default 0.05.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 1
+    },
+    "failOn": {
+      "description": "The verdict from which the gate fails. Default worse.",
+      "type": "string",
+      "enum": [
+        "worse",
+        "different"
+      ]
+    },
+    "allowMixedFingerprints": {
+      "description": "Accept counted runs of one setup that carry different fingerprints.",
+      "type": "boolean"
+    },
+    "measures": {
+      "type": "object",
+      "properties": {
+        "resolved": {
+          "description": "Margin as a fraction of tasks. Default 0.05.",
+          "type": "object",
+          "properties": {
+            "margin": {
+              "description": "How far below the baseline the candidate may fall and still count as non-inferior.",
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "tests_broken": {
+          "description": "Margin in tests. Default 0.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "margin": {
+                  "description": "How far below the baseline the candidate may fall and still count as non-inferior.",
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "string",
+              "const": "off"
+            }
+          ]
+        },
+        "quality": {
+          "description": "Margin in score. Default 0.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "margin": {
+                  "description": "How far below the baseline the candidate may fall and still count as non-inferior.",
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "string",
+              "const": "off"
+            }
+          ]
+        },
+        "cost": {
+          "description": "No default tolerance.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "tolerance": {
+                  "description": "Relative increase that fails the gate when the whole interval lies above it.",
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "string",
+              "const": "off"
+            }
+          ]
+        },
+        "time": {
+          "description": "No default tolerance.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "tolerance": {
+                  "description": "Relative increase that fails the gate when the whole interval lies above it.",
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "string",
+              "const": "off"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "title": "agent-eval-gate configuration"
+}

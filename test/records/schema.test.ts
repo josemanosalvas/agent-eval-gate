@@ -30,6 +30,19 @@ test('the committed JSON Schema is up to date and closed', () => {
   assert.deepEqual(schema.required, ['setup', 'task', 'rep']);
 });
 
+test('the committed configuration JSON Schema is up to date and closed', () => {
+  const schema = JSON.parse(readFileSync(join(root, 'schema/config.schema.json'), 'utf8'));
+  assert.equal(schema.additionalProperties, false);
+  assert.equal(schema.properties.measures.additionalProperties, false);
+  assert.deepEqual(Object.keys(schema.properties.measures.properties), [
+    'resolved',
+    'tests_broken',
+    'quality',
+    'cost',
+    'time',
+  ]);
+});
+
 test('--check exits 1 on a stale or missing schema file, and writing fixes it', () => {
   const dir = mkdtempSync(join(tmpdir(), 'schema-'));
   try {
@@ -45,11 +58,18 @@ test('--check exits 1 on a stale or missing schema file, and writing fixes it', 
       readFileSync(join(root, 'schema/run.schema.json'), 'utf8'),
     );
 
+    assert.equal(
+      readFileSync(join(dir, 'schema/config.schema.json'), 'utf8'),
+      readFileSync(join(root, 'schema/config.schema.json'), 'utf8'),
+    );
+
     mkdirSync(join(dir, 'schema'), { recursive: true });
     writeFileSync(join(dir, 'schema/run.schema.json'), '{}\n');
+    writeFileSync(join(dir, 'schema/config.schema.json'), '{}\n');
     const stale = generate(dir, '--check');
     assert.equal(stale.code, 1);
     assert.match(stale.stderr, /schema\/run\.schema\.json is out of date; run npm run schema/);
+    assert.match(stale.stderr, /schema\/config\.schema\.json is out of date; run npm run schema/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
