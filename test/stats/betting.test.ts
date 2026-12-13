@@ -45,3 +45,16 @@ test('a RangeError for no differences, values outside [−1, 1], or a bad μ0 or
   assert.throws(() => bettingEvidence([0], -1), RangeError);
   assert.throws(() => bettingEvidence([0], 1), RangeError);
 });
+
+test('evidence and bound are never NaN for differences containing −1', () => {
+  const sets = [[-1], [-1, -1, -1], [-1, 0, 1], [...repeat(10, -1), ...repeat(10, 1)]];
+  for (const diffs of sets) {
+    for (let i = -99; i <= 99; i++) {
+      const mu0 = i / 100;
+      assert.ok(!Number.isNaN(bettingEvidence(diffs, mu0)), `E(${mu0}) of ${diffs.length} tasks`);
+    }
+    for (const a of [0.001, 0.025, 0.5]) {
+      assert.ok(!Number.isNaN(bettingLowerBound(diffs, a)), `bound at ${a}`);
+    }
+  }
+});

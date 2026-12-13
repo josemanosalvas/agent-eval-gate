@@ -50,7 +50,7 @@ A measure **moved** when its two-sided test passes at alpha (0.05) after the Hol
 
 **Non-inferior** means a drop larger than the measure's margin is excluded. For resolved, by a lower confidence bound on the mean per-task difference that holds for any number of tasks; at alpha 0.05 it takes 104 tasks with no difference to exclude a drop of 5 points. For tests_broken and quality, by the bootstrap interval, and only when a margin is declared.
 
-In a report, **uncalibrated** means some baseline task has fewer than two counted runs, so no noise band exists and changes are called on the tests alone. **None could have been** (detected) means so few tasks had differing resolve outcomes that the smallest p the exact test can give is above alpha. **detectable** is the smallest change the test finds with 80% power; for resolved it is a dash when no result could pass the test or the change would be 100 points or more. The exact method and its limits are in [docs/method.md](docs/method.md).
+In a report, **uncalibrated** means some baseline task has fewer than two counted runs, so no noise band exists and changes are called on the tests alone. **None could have been** (detected) means so few tasks had differing resolve outcomes that the smallest p the exact test can give is above alpha. **detectable** is the smallest change the test finds with 80% power; it is a dash when it is 0; for resolved also when no result could pass the test or the change would be 100 points or more. The exact method and its limits are in [docs/method.md](docs/method.md).
 
 ## Records
 
@@ -63,13 +63,13 @@ One JSON object per line, in one file or several; the optional field `schema` is
 | `rep`          | yes                   | repeat number, from 1                                                         |
 | `status`       | no, default `ok`      | `ok` counts; `void`: the run broke a rule; `infra_error`: the agent never ran |
 | `resolved`     | when `status` is `ok` | boolean                                                                       |
-| `cost_usd`     | no                    | number ≥ 0                                                                    |
+| `cost_usd`     | no                    | number; above 0 on counted runs when cost is compared                         |
 | `wall_clock_s` | no                    | number > 0                                                                    |
 | `tests_broken` | no                    | integer ≥ 0, lower is better                                                  |
 | `quality`      | no                    | number, higher is better                                                      |
 | `fingerprint`  | no                    | object of strings, numbers or booleans: what was shipped                      |
 
-Rows with `"schema": "plan-execute-evals/sbp-result@1"`, the format the `orchestrator-bench` benchmark publishes, are read directly: `arm` is the setup, re-grades of one session count once, sessions with no output tokens, no cost and an empty patch are `infra_error`, and the fingerprint is built from the versions, models, thinking levels and prompt hashes in the row.
+Rows with `"schema": "plan-execute-evals/sbp-result@1"`, the format the `orchestrator-bench` benchmark publishes, are read directly: `arm` is the setup, re-grades of one session count once, the earliest session of a run by `started_at` that was not an infrastructure failure counts, sessions with no output tokens, no cost and an empty patch are `infra_error`, and the fingerprint is built from the versions, models, thinking levels and prompt hashes in the row.
 
 Refused with exit code 2:
 
@@ -77,9 +77,8 @@ Refused with exit code 2:
 - selective reruns: extra repeats only on tasks unresolved at their lowest repeat;
 - unbalanced repeats: tasks with different repeats (the error names the `--reps` every task has, when there is one);
 - task sets that differ between the setups, or a task without a counted run;
-- a measure present on only some counted runs, or cost or time summing to 0;
-- counted runs of one setup with different fingerprints, unless allowed;
-- `ok` runs that are unresolved with `cost_usd` 0: infrastructure failures recorded as task failures.
+- a measure present on only some counted runs, or cost or time that is not above 0 on a counted run (`"cost": "off"` in the configuration compares without it);
+- counted runs of one setup with different fingerprints, unless allowed.
 
 ## Options
 

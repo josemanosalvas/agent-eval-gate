@@ -151,7 +151,7 @@ test('a resolved margin of 1 or more is refused, also through the library', () =
 test('detectable is empty for resolved when no result could pass or it would be 100 points', () => {
   assert.equal(rowOf(analyze({ tasks: 10 }), 'resolved').detectable, null);
   const one = compare(
-    comparison({ tasks: 1, resolved: (_, side) => side === 'base', cost: baseCost }),
+    comparison({ tasks: 1, resolved: (_, side) => side === 'base', cost: cheaper.cost }),
     {},
   );
   assert.equal(rowOf(one, 'resolved').detectable, null);
@@ -161,6 +161,13 @@ test('detectable is empty for resolved when no result could pass or it would be 
   assert.equal(rowOf(four, 'resolved').detectable, null);
   const many = analyze({ tasks: 40, resolved: (t, side) => (t < 20 ? side === 'base' : true) });
   assert.ok((rowOf(many, 'resolved').detectable ?? 1) < 1);
+});
+
+test('detectable is empty for any measure whose detectable change is 0', () => {
+  const same = analyze({ quality: () => 0.7, cost: cheaper.cost, time: () => 60 });
+  assert.equal(rowOf(same, 'quality').detectable, null);
+  assert.equal(rowOf(same, 'time').detectable, null);
+  assert.notEqual(rowOf(same, 'cost').detectable, null);
 });
 
 test('a cost increase beyond a declared tolerance gives worse', () => {

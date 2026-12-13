@@ -119,7 +119,8 @@ function analyze(
   const observed = statistic(tasks);
   const detectable = smallestDetectableEffect(test.nullSd, alpha);
   const undetectable =
-    measure === 'resolved' && ((pMin !== null && pMin > alpha) || detectable >= UNDETECTABLE);
+    detectable === 0 ||
+    (measure === 'resolved' && ((pMin !== null && pMin > alpha) || detectable >= UNDETECTABLE));
   return {
     measure,
     baseline: level('baseline'),

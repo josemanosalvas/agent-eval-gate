@@ -28,7 +28,7 @@ $$\text{band} = r \sqrt{\frac{\operatorname{mean}_i 1/k^c_i + \operatorname{mean
 
 When some task has fewer than two counted baseline runs, $h = 0$, there is no band, and the report is uncalibrated.
 
-**Smallest detectable change.** $\delta = (z_{1-\alpha/2} + z_{0.8})\, \sigma_0$, the change found with 80% power, where $\sigma_0$ is the standard deviation of the statistic under the null: for resolved with the exact test, $\sigma_0^2 = \frac{1}{n^2} \sum_i \left(\frac{N_i}{k^b_i k^c_i}\right)^2 \frac{k^c_i s_i (N_i - s_i)(N_i - k^c_i)}{N_i^2 (N_i - 1)}$ with $N_i = k^b_i + k^c_i$; otherwise the standard deviation over the $B$ relabeling draws (Miller 2024, eq. 10, conditional on the tasks). Normal quantiles use AS 241 (Wichura 1988). For resolved it is not reported when $p_{\min} > \alpha$ or $\delta \ge 1$ (100 points).
+**Smallest detectable change.** $\delta = (z_{1-\alpha/2} + z_{0.8})\, \sigma_0$, the change found with 80% power, where $\sigma_0$ is the standard deviation of the statistic under the null: for resolved with the exact test, $\sigma_0^2 = \frac{1}{n^2} \sum_i \left(\frac{N_i}{k^b_i k^c_i}\right)^2 \frac{k^c_i s_i (N_i - s_i)(N_i - k^c_i)}{N_i^2 (N_i - 1)}$ with $N_i = k^b_i + k^c_i$; otherwise the standard deviation over the $B$ relabeling draws (Miller 2024, eq. 10, conditional on the tasks). Normal quantiles use AS 241 (Wichura 1988). It is not reported when $\delta = 0$; for resolved also when $p_{\min} > \alpha$ or $\delta \ge 1$ (100 points).
 
 **Smallest attainable p.** For resolved with the exact test, $p_{\min} = \min(1,\ 2 \min(P(D = D_{\min}), P(D = D_{\max})))$ over the null distribution; with one run per side on every task and $d$ tasks whose two runs differ, $p_{\min} = 2 \cdot 0.5^d$. When $p_{\min} > \alpha$, the report says no change could have been detected. The Monte Carlo test cannot give less than $2/(B+1)$; it reports no $p_{\min}$.
 
@@ -36,11 +36,11 @@ When some task has fewer than two counted baseline runs, $h = 0$, there is no ba
 
 ## Non-inferiority of resolved
 
-With $d_i = \bar c_i - \bar b_i \in [-1, 1]$, the evidence against $H_0$: mean of the $d_i$ $\le \mu_0$, for $\mu_0 \in (-1, 1)$, averages 100 constant bets (Waudby-Smith & Ramdas 2024):
+With $d_i = \bar c_i - \bar b_i \in [-1, 1]$, the evidence against $H_0$: the mean over tasks of the expected differences $\operatorname{E} d_i$ is at most $\mu_0$, for $\mu_0 \in (-1, 1)$, averages 100 constant bets (Waudby-Smith & Ramdas 2024):
 
 $$E(\mu_0) = \frac{1}{100} \sum_{g=1}^{100} \prod_i \bigl(1 + \lambda_g (d_i - \mu_0)\bigr), \qquad \lambda_g = \frac{g/100}{1 + \mu_0}.$$
 
-Every factor is $\ge 0$. With independent tasks, each product has expectation $\le 1$ under $H_0$, so by Markov's inequality $P(E(\mu_0) \ge 1/a) \le a$ for any number of tasks. $E$ falls as $\mu_0$ rises; the lower bound at level $a$ is the largest $\mu_0$ with $E(\mu_0) \ge 1/a$, found by bisection, and $-1$ when none qualifies. The fixed grid of bets makes it independent of task order and needs no seed.
+Every factor is $\ge 0$. With independent tasks, each product has expectation $\le 1$ under $H_0$ (the inequality of arithmetic and geometric means), so by Markov's inequality $P(E(\mu_0) \ge 1/a) \le a$ for any number of tasks. $E$ falls as $\mu_0$ rises; the lower bound at level $a$ is the largest $\mu_0$ with $E(\mu_0) \ge 1/a$, found by bisection, and $-1$ when none qualifies. The fixed grid of bets makes it independent of task order and needs no seed.
 
 resolved is **non-inferior** when $E(-\text{margin}) \ge 2/\alpha$, a one-sided test at $\alpha/2$, the low end of a two-sided $1 - \alpha$ interval. The report gives the bound at $a = \alpha/2$.
 
@@ -68,13 +68,13 @@ Comparisons of a bootstrap interval with a margin or tolerance allow $10^{-9}$ o
 Each rule, then why it exists.
 
 - **Re-grades.** sbp rows of one session (same start and end) are one run, graded by the last row. A re-grade is not a new run; counting it would add a repeat that never ran.
-- **Infrastructure failures.** sbp sessions with no output tokens, no cost and an empty patch are `infra_error`; the first real session of a run counts and later ones are set aside. Neutral `ok` runs that are unresolved with `cost_usd` 0 are refused. The agent never ran, so the run says nothing about the setup; counted as a task failure, it charges an outage to the setup that had it.
+- **Infrastructure failures.** sbp sessions with no output tokens, no cost and an empty patch are `infra_error`; the earliest real session of a run, by `started_at`, counts and later ones are set aside. Neutral `ok` runs with `cost_usd` 0 are refused when cost is compared; an unresolved one is probably an infrastructure failure. The agent never ran, so the run says nothing about the setup; counted as a task failure, it charges an outage to the setup that had it.
 - **Void runs.** `void` and `infra_error` runs are not counted, and a task with no counted run is refused. A run that broke a rule does not measure the task.
 - **Selective reruns.** Extra repeats only on tasks unresolved at their lowest repeat are refused. Rerunning only failures gives them more chances and inflates the resolve rate.
 - **Balanced repeats.** Every task must have the same repeats, each once. Repeats chosen per task can depend on outcomes; `--reps` selects the repeats every task has.
 - **Mixed fingerprints.** Counted runs of one setup must share one fingerprint, unless allowed. A setup is one shipped configuration; mixed runs compare a blend.
 - **Task sets.** Both setups must cover the same tasks. Inference is paired by task; an unpaired task has no difference.
-- **Measures.** An optional measure must be on every counted run or on none, and cost and time totals must be positive. Otherwise the statistic is not computed on the same runs, or the log ratio is undefined.
+- **Measures.** An optional measure must be on every counted run or on none, and cost and time must be above 0 on every counted run unless the measure is switched off. A resample or relabeling can otherwise leave a total at 0, where the log ratio is undefined.
 
 ## Limits
 

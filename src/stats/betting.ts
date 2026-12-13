@@ -18,7 +18,16 @@ function logEvidence(diffs: readonly number[], mu0: number): number {
   for (let g = 1; g <= GRID; g++) {
     const lambda = g / GRID / (1 + mu0);
     let s = 0;
-    for (const d of diffs) s += Math.log1p(lambda * (d - mu0));
+    for (const d of diffs) {
+      // The factor is ≥ 0 in exact arithmetic and 0 at the largest bet when d = −1;
+      // rounding can put it just below 0, where the product is 0.
+      const x = lambda * (d - mu0);
+      if (1 + x <= 0) {
+        s = -Infinity;
+        break;
+      }
+      s += Math.log1p(x);
+    }
     logs[g - 1] = s;
     top = Math.max(top, s);
   }
@@ -29,12 +38,13 @@ function logEvidence(diffs: readonly number[], mu0: number): number {
 }
 
 /**
- * Evidence against H0: mean of the d_i ≤ μ0, for differences d_i ∈ [−1, 1]
- * and μ0 ∈ (−1, 1): E(μ0) = (1/100) Σ_g Π_i (1 + λ_g (d_i − μ0)) with
- * λ_g = (g/100) / (1 + μ0), an average of constant bets (Waudby-Smith &
- * Ramdas 2024). If the d_i are independent and the mean of their expectations
- * is at most μ0, P(E(μ0) ≥ 1/a) ≤ a for every number of tasks. Infinite when
- * the evidence overflows.
+ * Evidence against H0: the mean over tasks of E d_i is at most μ0, for
+ * differences d_i ∈ [−1, 1] and μ0 ∈ (−1, 1): E(μ0) = (1/100) Σ_g Π_i
+ * (1 + λ_g (d_i − μ0)) with λ_g = (g/100) / (1 + μ0), an average of constant
+ * bets (Waudby-Smith & Ramdas 2024). If the d_i are independent and H0 holds,
+ * each product has expectation ≤ 1 (arithmetic and geometric means), so
+ * P(E(μ0) ≥ 1/a) ≤ a for every number of tasks. Infinite when the evidence
+ * overflows.
  */
 export function bettingEvidence(diffs: readonly number[], mu0: number): number {
   check(diffs);
