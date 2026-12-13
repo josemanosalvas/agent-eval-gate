@@ -123,15 +123,15 @@ test('the text report is laid out exactly', (t) => {
     run(dir, 'records.jsonl', ...names).stdout,
     `only different   candidate cand vs baseline base · 8 tasks · runs per task 1 vs 1
 
-measure    baseline   candidate   change    95% interval     p       noise band   detectable
-resolved   7/8        7/8         0.0 pts   [−37.5, +37.5]   1.000   —            ±49.5 pts
+measure    baseline   candidate   change    bootstrap 95%    p       noise band   detectable
+resolved   7/8        7/8         0.0 pts   [−37.5, +37.5]   1.000   —            —
 cost       $0.575     $0.460      −20.0%    [−20.0, −20.0]   0.007   —            −20.0% / +25.0%
 time       95.0 s     85.5 s      −10.0%    [−10.0, −10.0]   0.010   —            −10.1% / +11.2%
 
 resolved: no change detected, and none could have been: only 2 tasks had differing outcomes, so the smallest p any result could reach is 0.500, above alpha 0.05.
-cost: moved better, −20.0% (p 0.007, 95% interval [−20.0, −20.0]).
-time: moved better, −10.0% (p 0.010, 95% interval [−10.0, −10.0]).
-Not better: cost and time moved better, but resolved is not shown non-inferior: the low end of its interval is −37.5 pts, below the margin of −5.0 pts.
+cost: moved better, −20.0% (p 0.007, bootstrap 95% interval [−20.0, −20.0]).
+time: moved better, −10.0% (p 0.010, bootstrap 95% interval [−10.0, −10.0]).
+Not better: cost and time moved better, but resolved is not shown non-inferior: a drop of up to 59.6 pts cannot be excluded (margin 5.0 pts).
 
 warnings
 - Uncalibrated: the baseline has too few runs per task to measure run-to-run noise (at least two on every task are needed), so no change was checked against a noise band.

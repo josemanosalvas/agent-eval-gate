@@ -6,10 +6,10 @@
       "type": "string"
     },
     "alpha": {
-      "description": "Significance level, also 1 − the level of intervals and noise bands. Default 0.05.",
+      "description": "Significance level, also 1 − the level of intervals and noise bands. From 0.001 to 0.2; default 0.05.",
       "type": "number",
-      "exclusiveMinimum": 0,
-      "exclusiveMaximum": 1
+      "minimum": 0.001,
+      "maximum": 0.2
     },
     "failOn": {
       "description": "The verdict from which the gate fails. Default worse.",
@@ -27,25 +27,26 @@
       "type": "object",
       "properties": {
         "resolved": {
-          "description": "Margin as a fraction of tasks. Default 0.05.",
+          "description": "Margin as a fraction of tasks, below 1. Default 0.05.",
           "type": "object",
           "properties": {
             "margin": {
-              "description": "How far below the baseline the candidate may fall and still count as non-inferior.",
+              "description": "How far the candidate may fall behind the baseline and still count as non-inferior.",
               "type": "number",
-              "minimum": 0
+              "minimum": 0,
+              "exclusiveMaximum": 1
             }
           },
           "additionalProperties": false
         },
         "tests_broken": {
-          "description": "Margin in tests. Default 0.",
+          "description": "Margin in tests. No default: without one, a cost or time gain cannot make the verdict better.",
           "anyOf": [
             {
               "type": "object",
               "properties": {
                 "margin": {
-                  "description": "How far below the baseline the candidate may fall and still count as non-inferior.",
+                  "description": "How far the candidate may fall behind the baseline and still count as non-inferior.",
                   "type": "number",
                   "minimum": 0
                 }
@@ -59,13 +60,13 @@
           ]
         },
         "quality": {
-          "description": "Margin in score. Default 0.",
+          "description": "Margin in score. No default: without one, a cost or time gain cannot make the verdict better.",
           "anyOf": [
             {
               "type": "object",
               "properties": {
                 "margin": {
-                  "description": "How far below the baseline the candidate may fall and still count as non-inferior.",
+                  "description": "How far the candidate may fall behind the baseline and still count as non-inferior.",
                   "type": "number",
                   "minimum": 0
                 }

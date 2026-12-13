@@ -14,7 +14,7 @@ test('without a file the configuration is empty and the defaults apply', (t) => 
     alpha: 0.05,
     failOn: 'worse',
     allowMixedFingerprints: false,
-    margins: { resolved: 0.05, tests_broken: 0, quality: 0 },
+    margins: { resolved: 0.05 },
   });
 });
 
@@ -48,12 +48,31 @@ test('a named file that cannot be read is an error; a discovered one that is a d
   assert.deepEqual(loadConfig(dir).errors, ['agent-eval-gate.json: cannot read the file (EISDIR)']);
 });
 
+test('alpha may be 0.001 or 0.2, and a margin of quality may be 1 or more', (t) => {
+  const dir = scratch(t);
+  for (const config of [
+    { alpha: 0.001 },
+    { alpha: 0.2 },
+    { measures: { resolved: { margin: 0.99 }, quality: { margin: 5 } } },
+  ]) {
+    file(dir, 'c.json', config);
+    assert.deepEqual(loadConfig(dir, 'c.json'), { config, errors: [] });
+  }
+});
+
+test('a file that starts with a byte order mark is read', (t) => {
+  const dir = scratch(t);
+  file(dir, 'c.json', '\uFEFF{"alpha": 0.1}');
+  assert.deepEqual(loadConfig(dir, 'c.json'), { config: { alpha: 0.1 }, errors: [] });
+});
+
 const invalid: readonly [string, unknown, string][] = [
   ['not JSON', '{', 'c.json: $: not valid JSON'],
   ['not an object', '[]', 'c.json: $: Invalid input: expected object, received array'],
   ['an unknown key', { alhpa: 0.1 }, 'c.json: alhpa: unknown field'],
-  ['alpha of 0', { alpha: 0 }, 'c.json: alpha: Too small: expected number to be >0 (got 0)'],
-  ['alpha of 1', { alpha: 1 }, 'c.json: alpha: Too big: expected number to be <1 (got 1)'],
+  ['alpha of 0', { alpha: 0 }, 'c.json: alpha: must be between 0.001 and 0.2 (got 0)'],
+  ['alpha of 1e-9', { alpha: 1e-9 }, 'c.json: alpha: must be between 0.001 and 0.2 (got 1e-9)'],
+  ['alpha of 0.99', { alpha: 0.99 }, 'c.json: alpha: must be between 0.001 and 0.2 (got 0.99)'],
   [
     'alpha as text',
     { alpha: '0.05' },
@@ -74,6 +93,16 @@ const invalid: readonly [string, unknown, string][] = [
     'resolved off',
     { measures: { resolved: 'off' } },
     'c.json: measures.resolved: must be an object; resolved cannot be off (got "off")',
+  ],
+  [
+    'a resolved margin of 1',
+    { measures: { resolved: { margin: 1 } } },
+    'c.json: measures.resolved.margin: must be below 1: the margin is a fraction of tasks (0.05 is 5 points) (got 1)',
+  ],
+  [
+    'a resolved margin in points',
+    { measures: { resolved: { margin: 5 } } },
+    'c.json: measures.resolved.margin: must be below 1: the margin is a fraction of tasks (0.05 is 5 points) (got 5)',
   ],
   [
     'a tolerance on resolved',

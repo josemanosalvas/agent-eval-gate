@@ -1,18 +1,21 @@
-import { DEFAULTS, type Config } from './config.ts';
-import { changeText, confidenceText, halfWidthText, intervalText, pText } from './format.ts';
+import { DEFAULTS, configSchema, type Config } from './config.ts';
+import { apart, bootstrapText, changeText, halfWidthText, intervalText, pText } from './format.ts';
 import type { Comparison, Measure, Run } from './records/index.ts';
+import { fieldProblems } from './records/issues.ts';
 import type { MeasureRow, Result, SetupInfo, Verdict } from './result.ts';
 import {
+  bettingEvidence,
+  bettingLowerBound,
   bootstrap,
   exactBinaryTest,
   holm,
+  informativeTasks,
   logRatioOfTotals,
   mean,
   meanDifference,
   noiseBand,
   permutationTest,
   smallestDetectableEffect,
-  sum,
   type TaskValues,
 } from './stats/index.ts';
 
@@ -47,19 +50,49 @@ const DEFINITIONS: Readonly<Record<Measure, Definition>> = {
 /** Slack for comparing a bound with a margin or tolerance that is the same number up to rounding. */
 const EPSILON = 1e-9;
 
-interface Analysis {
-  readonly row: Omit<MeasureRow, 'moved'>;
-  /** The measure's margin or tolerance, in the unit of its change; null when none applies. */
-  readonly limit: number | null;
+/** Detectable changes of resolved at or above this (100 points) are not shown. */
+const UNDETECTABLE = 1;
+
+/** The limits in force for one measure: a margin for quality measures, a tolerance for cost and time. */
+interface Limits {
+  readonly margin: number | null;
+  readonly tolerance: number | null;
+}
+
+/**
+ * Whether a quality measure is shown non-inferior within `margin`, and the
+ * bound that decides it. For resolved the betting bound on the per-task
+ * differences: shown when E(−margin) ≥ 2/alpha. For the others the harmful
+ * end of the bootstrap interval against the margin; never shown without one.
+ */
+function nonInferiority(
+  measure: Measure,
+  tasks: readonly TaskValues[],
+  interval: readonly [number, number] | null,
+  margin: number | null,
+  alpha: number,
+): NonNullable<MeasureRow['nonInferiority']> {
+  if (measure === 'resolved') {
+    const diffs = tasks.map((t) => mean(t.candidate) - mean(t.baseline));
+    const shown = margin !== null && bettingEvidence(diffs, -margin) >= 2 / alpha;
+    return { bound: bettingLowerBound(diffs, alpha / 2), shown };
+  }
+  const lowerIsBetter = DEFINITIONS[measure].lowerIsBetter;
+  const bound = interval === null ? null : lowerIsBetter ? interval[1] : interval[0];
+  const shown =
+    bound !== null &&
+    margin !== null &&
+    (lowerIsBetter ? bound <= margin + EPSILON : bound >= -margin - EPSILON);
+  return { bound, shown };
 }
 
 function analyze(
   measure: Measure,
   tasks: readonly TaskValues[],
   alpha: number,
-  limit: number | null,
-): Analysis {
-  const { ratio } = DEFINITIONS[measure];
+  limits: Limits,
+): Omit<MeasureRow, 'moved'> {
+  const { ratio, family } = DEFINITIONS[measure];
   const statistic = ratio ? logRatioOfTotals : meanDifference;
   const toChange = (x: number) => (ratio ? Math.exp(x) - 1 : x);
   const level = (side: 'baseline' | 'candidate') => mean(tasks.map((t) => mean(t[side])));
@@ -67,43 +100,42 @@ function analyze(
   let test: { pTwoSided: number; nullSd: number } | undefined;
   let method: MeasureRow['method'] = 'permutation';
   let pMin: number | null = null;
-  let informativeTasks: number | null = null;
+  let informative: number | null = null;
   if (measure === 'resolved') {
+    informative = informativeTasks(tasks);
     try {
       const exact = exactBinaryTest(tasks);
       test = exact;
       method = 'exact';
       pMin = exact.pMin;
-      informativeTasks = exact.informativeTasks;
     } catch (error) {
       if (!(error instanceof RangeError && error.message.includes('too fine'))) throw error;
-      informativeTasks = tasks.filter((t) => {
-        const successes = sum(t.baseline) + sum(t.candidate);
-        return successes > 0 && successes < t.baseline.length + t.candidate.length;
-      }).length;
     }
   }
   test ??= permutationTest(tasks, statistic, `${measure}:test`);
 
-  const interval = bootstrap(tasks, statistic, `${measure}:interval`, { level: 1 - alpha });
-  const band = noiseBand(tasks, statistic, `${measure}:noise`, { level: 1 - alpha });
+  const raw = bootstrap(tasks, statistic, `${measure}:interval`, { level: 1 - alpha });
+  const interval = raw === null ? null : ([toChange(raw[0]), toChange(raw[1])] as const);
   const observed = statistic(tasks);
+  const detectable = smallestDetectableEffect(test.nullSd, alpha);
+  const undetectable =
+    measure === 'resolved' && ((pMin !== null && pMin > alpha) || detectable >= UNDETECTABLE);
   return {
-    limit,
-    row: {
-      measure,
-      baseline: level('baseline'),
-      candidate: level('candidate'),
-      statistic: observed,
-      change: toChange(observed),
-      interval: interval === null ? null : [toChange(interval[0]), toChange(interval[1])],
-      p: test.pTwoSided,
-      method,
-      noiseBand: band?.band ?? null,
-      detectable: smallestDetectableEffect(test.nullSd, alpha),
-      pMin,
-      informativeTasks,
-    },
+    measure,
+    baseline: level('baseline'),
+    candidate: level('candidate'),
+    statistic: observed,
+    change: toChange(observed),
+    interval,
+    p: test.pTwoSided,
+    method,
+    noiseBand: noiseBand(tasks, statistic, `${measure}:noise`, { level: 1 - alpha }),
+    detectable: undetectable ? null : detectable,
+    pMin,
+    informativeTasks: informative,
+    ...limits,
+    nonInferiority:
+      family === 'quality' ? nonInferiority(measure, tasks, interval, limits.margin, alpha) : null,
   };
 }
 
@@ -118,27 +150,36 @@ export function gatePassed(verdict: Verdict, failOn: 'worse' | 'different'): boo
   return verdict === 'better' || (verdict === 'different' && failOn === 'worse');
 }
 
+/** The limits in force for `measure`, or undefined when `config` switches it off. */
+function limitsOf(measure: Measure, config: Config): Limits | undefined {
+  const entry: 'off' | { margin?: number; tolerance?: number } | undefined =
+    config.measures?.[measure];
+  if (entry === 'off') return undefined;
+  const declared = typeof entry === 'object' ? entry : {};
+  if (DEFINITIONS[measure].family === 'efficiency')
+    return { margin: null, tolerance: declared.tolerance ?? null };
+  const fallback = measure === 'resolved' ? DEFAULTS.margins.resolved : null;
+  return { margin: declared.margin ?? fallback, tolerance: null };
+}
+
 /**
  * Compares the setups of `comparison` on every measure it has (less those
  * `config` switches off) and returns the verdict with its reasons. Pure and
- * deterministic: the same inputs always give the same result.
+ * deterministic: the same inputs always give the same result. Throws a
+ * RangeError when `config` does not satisfy `configSchema`.
  */
 export function compare(comparison: Comparison, config: Config): Result {
+  const parsed = configSchema.safeParse(config);
+  if (!parsed.success) {
+    const problems = fieldProblems(parsed.error, config).map((p) => `${p.path}: ${p.what}`);
+    throw new RangeError(`invalid configuration: ${problems.join('; ')}`);
+  }
   const alpha = config.alpha ?? DEFAULTS.alpha;
-  const limitOf = (measure: Measure): number | null | undefined => {
-    const entry: 'off' | { margin?: number; tolerance?: number } | undefined =
-      config.measures?.[measure];
-    if (entry === 'off') return undefined;
-    if (measure === 'cost' || measure === 'time')
-      return typeof entry === 'object' ? (entry.tolerance ?? null) : null;
-    const defaults = DEFAULTS.margins;
-    return (typeof entry === 'object' ? entry.margin : undefined) ?? defaults[measure];
-  };
 
-  const analyses: Analysis[] = [];
+  const analyses: Omit<MeasureRow, 'moved'>[] = [];
   for (const measure of comparison.measures) {
-    const limit = limitOf(measure);
-    if (limit === undefined) continue;
+    const limits = limitsOf(measure, config);
+    if (limits === undefined) continue;
     const { value } = DEFINITIONS[measure];
     const tasks = comparison.tasks.map((t): TaskValues => {
       const valuesOf = (runs: readonly Run[]) =>
@@ -149,20 +190,20 @@ export function compare(comparison: Comparison, config: Config): Result {
         });
       return { baseline: valuesOf(t.baseline), candidate: valuesOf(t.candidate) };
     });
-    analyses.push(analyze(measure, tasks, alpha, limit));
+    analyses.push(analyze(measure, tasks, alpha, limits));
   }
 
   // Holm within each family, on the two-sided p-values.
   const rejected = new Map<Measure, boolean>();
   for (const family of ['quality', 'efficiency'] as const) {
-    const members = analyses.filter((a) => DEFINITIONS[a.row.measure].family === family);
+    const members = analyses.filter((a) => DEFINITIONS[a.measure].family === family);
     holm(
-      members.map((a) => a.row.p),
+      members.map((a) => a.p),
       alpha,
-    ).forEach((r, i) => rejected.set(members[i]!.row.measure, r));
+    ).forEach((r, i) => rejected.set(members[i]!.measure, r));
   }
 
-  const rows: MeasureRow[] = analyses.map(({ row }) => {
+  const rows: MeasureRow[] = analyses.map((row) => {
     const { lowerIsBetter } = DEFINITIONS[row.measure];
     const passes = rejected.get(row.measure) === true;
     const clear = row.noiseBand === null || Math.abs(row.statistic) > row.noiseBand;
@@ -170,54 +211,38 @@ export function compare(comparison: Comparison, config: Config): Result {
     return { ...row, moved: passes && clear && row.statistic !== 0 ? direction : null };
   });
 
-  const limits = new Map(analyses.map((a) => [a.row.measure, a.limit]));
   const quality = rows.filter((r) => DEFINITIONS[r.measure].family === 'quality');
   const efficiency = rows.filter((r) => DEFINITIONS[r.measure].family === 'efficiency');
-
-  /** The end of the interval that would show harm, or null without an interval. */
-  const harmfulEnd = (row: MeasureRow) =>
-    row.interval === null
-      ? null
-      : DEFINITIONS[row.measure].lowerIsBetter
-        ? row.interval[1]
-        : row.interval[0];
-  const nonInferior = (row: MeasureRow) => {
-    const end = harmfulEnd(row);
-    const margin = limits.get(row.measure) ?? 0;
-    if (end === null) return false;
-    return DEFINITIONS[row.measure].lowerIsBetter
-      ? end <= margin + EPSILON
-      : end >= -margin - EPSILON;
-  };
-  const beyondTolerance = (row: MeasureRow) => {
-    const tolerance = limits.get(row.measure);
-    return (
-      row.moved === 'worse' &&
-      typeof tolerance === 'number' &&
-      row.interval !== null &&
-      row.interval[0] > tolerance + EPSILON
-    );
-  };
+  const beyondTolerance = (row: MeasureRow) =>
+    row.moved === 'worse' &&
+    row.tolerance !== null &&
+    row.interval !== null &&
+    row.interval[0] > row.tolerance + EPSILON;
 
   const improved = efficiency.filter((r) => r.moved === 'better');
   const slowed = efficiency.filter((r) => r.moved === 'worse');
+  const qualityBetter = quality.some((r) => r.moved === 'better');
   const worse = quality.some((r) => r.moved === 'worse') || efficiency.some(beyondTolerance);
-  const better =
-    !worse &&
-    (quality.some((r) => r.moved === 'better') ||
-      (quality.every(nonInferior) && improved.length > 0 && slowed.length === 0));
-  const verdict: Verdict = worse ? 'worse' : better ? 'better' : 'different';
+  const throughEfficiency =
+    quality.every((r) => r.nonInferiority?.shown === true) &&
+    improved.length > 0 &&
+    slowed.length === 0;
+  const verdict: Verdict = worse
+    ? 'worse'
+    : qualityBetter || throughEfficiency
+      ? 'better'
+      : 'different';
 
+  const interval = bootstrapText(alpha);
   const reasons: string[] = [];
   for (const row of rows) {
-    const { measure } = row;
-    const shown = `${changeText(measure, row.change)} (p ${pText(row.p)}, ${confidenceText(alpha)} interval ${intervalText(measure, row.interval)})`;
-    const tolerance = limits.get(measure);
+    const { measure, tolerance } = row;
+    const shown = `${changeText(measure, row.change)} (p ${pText(row.p)}, ${interval} interval ${intervalText(measure, row.interval)})`;
     if (row.moved !== null) {
       let line = `${measure}: moved ${row.moved}, ${shown}`;
       if (row.moved === 'worse' && DEFINITIONS[measure].family === 'efficiency') {
         line +=
-          typeof tolerance !== 'number'
+          tolerance === null
             ? '; no tolerance is declared, so this does not make the verdict worse'
             : beyondTolerance(row)
               ? `; the low end of its interval is above the tolerance of ${changeText(measure, tolerance)}, so the verdict is worse`
@@ -240,23 +265,23 @@ export function compare(comparison: Comparison, config: Config): Result {
       reasons.push(`${measure}: no change detected.`);
     }
   }
-  if (improved.length > 0 && verdict !== 'better') {
+  if (improved.length > 0) {
     const names = improved.map((r) => r.measure).join(' and ');
-    for (const row of quality.filter((r) => !nonInferior(r))) {
-      const { measure } = row;
-      const margin = limits.get(measure) ?? 0;
-      const lower = DEFINITIONS[measure].lowerIsBetter;
-      const end = harmfulEnd(row);
-      const why =
-        end === null
-          ? 'it has no interval (fewer than two tasks)'
-          : `the ${lower ? 'high' : 'low'} end of its interval is ${changeText(measure, end)}, ${lower ? 'above' : 'below'} the margin of ${changeText(measure, lower ? margin : -margin)}`;
-      reasons.push(
-        `Not better: ${names} moved better, but ${measure} is not shown non-inferior: ${why}.`,
-      );
-    }
-    for (const row of slowed) {
-      reasons.push(`Not better: ${names} moved better, but ${row.measure} moved worse.`);
+    if (verdict === 'better' && !qualityBetter) {
+      for (const row of quality) {
+        reasons.push(
+          `Better: ${names} moved better, and ${row.measure} is shown non-inferior: ${nonInferiorityText(row, interval)}.`,
+        );
+      }
+    } else if (verdict !== 'better') {
+      for (const row of quality.filter((r) => r.nonInferiority?.shown !== true)) {
+        reasons.push(
+          `Not better: ${names} moved better, but ${notNonInferiorText(row, interval)}.`,
+        );
+      }
+      for (const row of slowed) {
+        reasons.push(`Not better: ${names} moved better, but ${row.measure} moved worse.`);
+      }
     }
   }
 
@@ -284,4 +309,37 @@ export function compare(comparison: Comparison, config: Config): Result {
           'Uncalibrated: the baseline has too few runs per task to measure run-to-run noise (at least two on every task are needed), so no change was checked against a noise band.',
         ],
   };
+}
+
+/** Why a quality measure that is shown non-inferior is: what its bound excludes, against the margin. */
+function nonInferiorityText(row: MeasureRow, interval: string): string {
+  const { measure } = row;
+  const bound = row.nonInferiority?.bound ?? 0;
+  const margin = row.margin ?? 0;
+  if (measure === 'resolved') {
+    if (bound >= 0) return `any drop is excluded (lower bound ${changeText(measure, bound)})`;
+    const [drop, limit] = apart(measure, -bound, margin, { sign: false });
+    return `a drop of more than ${drop} is excluded, within the margin of ${limit}`;
+  }
+  const lower = DEFINITIONS[measure].lowerIsBetter;
+  const [end, limit] = apart(measure, bound, lower ? margin : -margin);
+  return `the ${lower ? 'high' : 'low'} end of its ${interval} interval is ${end}, at or ${lower ? 'below' : 'above'} the margin of ${limit}`;
+}
+
+/** Why a quality measure is not shown non-inferior, with the configuration key that opens the route when it has no margin. */
+function notNonInferiorText(row: MeasureRow, interval: string): string {
+  const { measure, margin } = row;
+  if (margin === null) {
+    return `${measure} has no margin, so it cannot be shown non-inferior; set measures.${measure}.margin to allow a cost or time gain to make the verdict better`;
+  }
+  const bound = row.nonInferiority?.bound ?? null;
+  const prefix = `${measure} is not shown non-inferior`;
+  if (measure === 'resolved') {
+    const [drop, limit] = apart(measure, -(bound ?? -1), margin, { sign: false });
+    return `${prefix}: a drop of up to ${drop} cannot be excluded (margin ${limit})`;
+  }
+  if (bound === null) return `${prefix}: it has no interval (fewer than two tasks)`;
+  const lower = DEFINITIONS[measure].lowerIsBetter;
+  const [end, limit] = apart(measure, bound, lower ? margin : -margin);
+  return `${prefix}: the ${lower ? 'high' : 'low'} end of its ${interval} interval is ${end}, ${lower ? 'above' : 'below'} the margin of ${limit}`;
 }

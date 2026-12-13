@@ -33,7 +33,7 @@ test('a quality measure that moved better gives better', () => {
   assert.equal(result.verdict, 'better');
   assert.match(
     result.reasons[0] ?? '',
-    /^resolved: moved better, \+75\.0 pts \(p 0\.004, 95% interval/,
+    /^resolved: moved better, \+75\.0 pts \(p 0\.004, bootstrap 95% interval/,
   );
 });
 
@@ -52,15 +52,37 @@ test('tests_broken is better when lower', () => {
   assert.equal(more.verdict, 'worse');
 });
 
-test('cost that moved better with every quality measure non-inferior gives better', () => {
-  const result = analyze(cheaper);
+test('cost that moved better with every quality measure non-inferior gives better and says why', () => {
+  // 104 tasks without a difference are the fewest that exclude a drop of 5 points.
+  const result = analyze({ tasks: 150, ...cheaper });
   const cost = rowOf(result, 'cost');
   assert.equal(cost.moved, 'better');
   assert.ok(Math.abs(cost.change - -0.4) < 1e-9, 'the change is ratio − 1');
   assert.ok(Math.abs(cost.statistic - Math.log(0.6)) < 1e-9);
   assert.equal(result.verdict, 'better');
-  assert.ok(
-    result.reasons.includes('cost: moved better, −40.0% (p <0.001, 95% interval [−40.0, −40.0]).'),
+  assert.deepEqual(result.reasons.slice(1), [
+    'cost: moved better, −40.0% (p <0.001, bootstrap 95% interval [−40.0, −40.0]).',
+    'Better: cost moved better, and resolved is shown non-inferior: a drop of more than 3.5 pts is excluded, within the margin of 5.0 pts.',
+  ]);
+  const resolved = rowOf(result, 'resolved');
+  assert.equal(resolved.margin, 0.05);
+  assert.equal(resolved.tolerance, null);
+  assert.equal(resolved.nonInferiority?.shown, true);
+  assert.ok(Math.abs((resolved.nonInferiority?.bound ?? 0) - -0.0349) < 1e-4);
+  assert.equal(cost.margin, null);
+  assert.equal(cost.tolerance, null);
+  assert.equal(cost.nonInferiority, null);
+});
+
+test('ten ties do not show non-inferiority: cost alone does not make the verdict better', () => {
+  const result = analyze({ tasks: 10, ...cheaper });
+  assert.equal(rowOf(result, 'cost').moved, 'better');
+  assert.deepEqual(rowOf(result, 'resolved').interval, [0, 0]);
+  assert.equal(rowOf(result, 'resolved').nonInferiority?.shown, false);
+  assert.equal(result.verdict, 'different');
+  assert.equal(
+    result.reasons.at(-1),
+    'Not better: cost moved better, but resolved is not shown non-inferior: a drop of up to 40.3 pts cannot be excluded (margin 5.0 pts).',
   );
 });
 
@@ -72,13 +94,73 @@ test('cost that moved better without non-inferior quality gives different and na
   const why = result.reasons.find((r) => r.startsWith('Not better:'));
   assert.match(
     why ?? '',
-    /^Not better: cost moved better, but resolved is not shown non-inferior: the low end of its interval is −\d+\.\d pts, below the margin of −5\.0 pts\.$/,
+    /^Not better: cost moved better, but resolved is not shown non-inferior: a drop of up to \d+\.\d pts cannot be excluded \(margin 5\.0 pts\)\.$/,
   );
 });
 
 test('a margin from the configuration decides non-inferiority', () => {
-  const lenient = analyze({ ...cheaper, ...losesTwo }, { measures: { resolved: { margin: 0.5 } } });
+  const spec = { ...cheaper, ...losesTwo };
+  assert.equal(analyze(spec, { measures: { resolved: { margin: 0.5 } } }).verdict, 'different');
+  const lenient = analyze(spec, { measures: { resolved: { margin: 0.9 } } });
   assert.equal(lenient.verdict, 'better');
+  assert.equal(rowOf(lenient, 'resolved').margin, 0.9);
+});
+
+test('quality without a margin blocks the cost route and names the key that opens it', () => {
+  const quality = (t: number, side: string) =>
+    t / 100 + (side === 'base' ? 0 : 0.001 * ((t % 3) - 1));
+  const spec = { tasks: 150, ...cheaper, quality };
+  const result = analyze(spec);
+  assert.equal(result.verdict, 'different');
+  assert.equal(rowOf(result, 'quality').margin, null);
+  assert.equal(rowOf(result, 'quality').nonInferiority?.shown, false);
+  assert.equal(
+    result.reasons.at(-1),
+    'Not better: cost moved better, but quality has no margin, so it cannot be shown non-inferior; set measures.quality.margin to allow a cost or time gain to make the verdict better.',
+  );
+  const declared = analyze(spec, { measures: { quality: { margin: 0.05 } } });
+  assert.equal(declared.verdict, 'better');
+  assert.equal(
+    declared.reasons.at(-1),
+    'Better: cost moved better, and quality is shown non-inferior: the low end of its bootstrap 95% interval is 0.000, at or above the margin of −0.050.',
+  );
+});
+
+test('a bound that rounds to its margin is printed with the decimals that tell them apart', () => {
+  const quality = (t: number, side: string) => (side === 'base' ? 0.5 : t === 0 ? 0.499 : 0.5);
+  const result = analyze(
+    { tasks: 150, ...cheaper, quality },
+    { measures: { quality: { margin: 0 } } },
+  );
+  assert.equal(result.verdict, 'different');
+  assert.equal(
+    result.reasons.at(-1),
+    'Not better: cost moved better, but quality is not shown non-inferior: the low end of its bootstrap 95% interval is −0.00002, below the margin of 0.00000.',
+  );
+});
+
+test('a resolved margin of 1 or more is refused, also through the library', () => {
+  assert.throws(
+    () => analyze(cheaper, { measures: { resolved: { margin: 5 } } }),
+    (error: unknown) =>
+      error instanceof RangeError && /resolved\.margin: must be below 1/.test(error.message),
+  );
+  assert.throws(() => analyze(cheaper, { alpha: 0.5 }), RangeError);
+});
+
+test('detectable is empty for resolved when no result could pass or it would be 100 points', () => {
+  assert.equal(rowOf(analyze({ tasks: 10 }), 'resolved').detectable, null);
+  const one = compare(
+    comparison({ tasks: 1, resolved: (_, side) => side === 'base', cost: baseCost }),
+    {},
+  );
+  assert.equal(rowOf(one, 'resolved').detectable, null);
+  assert.notEqual(rowOf(one, 'cost').detectable, null);
+  const four = analyze({ tasks: 44, resolved: (t, side) => t >= 4 || side === 'base' });
+  assert.equal(rowOf(four, 'resolved').pMin, 0.125);
+  assert.equal(rowOf(four, 'resolved').detectable, null);
+  const many = analyze({ tasks: 40, resolved: (t, side) => (t < 20 ? side === 'base' : true) });
+  assert.ok((rowOf(many, 'resolved').detectable ?? 1) < 1);
 });
 
 test('a cost increase beyond a declared tolerance gives worse', () => {

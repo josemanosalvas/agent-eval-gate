@@ -2,16 +2,9 @@ import { mean } from './descriptive.ts';
 import { prng, seedFor, shuffleFront } from './random.ts';
 import { checkTasks, finite, type TaskValues } from './tasks.ts';
 
-/** How far apart two sets of the baseline's own runs land on a statistic. */
-export interface NoiseBand {
-  /** The scaled `level` quantile of |statistic| between baseline half-samples. */
-  readonly band: number;
-  /** Runs per half-sample, h. */
-  readonly halfRuns: number;
-}
-
 /**
- * A/A noise band from the baseline's repeats. With h = ⌊min_i kb_i / 2⌋, each
+ * A/A noise band: how far apart two sets of the baseline's own runs land on
+ * a statistic. With h = ⌊min_i kb_i / 2⌋, each
  * draw takes 2h of every task's baseline values without replacement, labels
  * one half baseline and the other candidate, and computes the statistic. The
  * band is the `level` quantile of |statistic| over the draws (the order
@@ -25,7 +18,7 @@ export function noiseBand(
   statistic: (tasks: readonly TaskValues[]) => number,
   label: string,
   options: { draws?: number; level?: number; seed?: number } = {},
-): NoiseBand | null {
+): number | null {
   checkTasks(tasks);
   const { draws = 10000, level = 0.95, seed } = options;
   const h = Math.floor(Math.min(...tasks.map((t) => t.baseline.length)) / 2);
@@ -56,5 +49,5 @@ export function noiseBand(
       mean(tasks.map((t) => 1 / t.baseline.length))) /
       (2 / h),
   );
-  return { band: raw * scale, halfRuns: h };
+  return raw * scale;
 }

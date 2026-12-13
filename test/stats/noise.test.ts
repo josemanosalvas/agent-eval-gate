@@ -37,13 +37,15 @@ test('deterministic for a label; another label draws other half-samples', () => 
 test('half-sample size and scaling to the comparison run counts', () => {
   const band = (rows: TaskValues[]) => noiseBand(rows, constant, 'scale', { draws: 10 });
   // kb = kc = 4, h = 2: √((1/4 + 1/4) / (2/2)).
-  assert.deepEqual(band([runs(4, 4), runs(4, 4)]), { band: Math.sqrt(0.5), halfRuns: 2 });
+  assert.deepEqual(band([runs(4, 4), runs(4, 4)]), Math.sqrt(0.5));
   // kb = 3, kc = 1, h = 1: √((1 + 1/3) / 2).
-  assert.deepEqual(band([runs(3, 1), runs(3, 1)]), { band: Math.sqrt(2 / 3), halfRuns: 1 });
+  assert.deepEqual(band([runs(3, 1), runs(3, 1)]), Math.sqrt(2 / 3));
   // kb = 4, kc = 1 or 2: mean 1/kc = 3/4, mean 1/kb = 1/4, h = 2: factor 1.
-  assert.deepEqual(band([runs(4, 1), runs(4, 2)]), { band: 1, halfRuns: 2 });
-  // h comes from the smallest baseline run count.
-  assert.equal(band([runs(5, 5), runs(7, 5)])?.halfRuns, 2);
+  assert.deepEqual(band([runs(4, 1), runs(4, 2)]), 1);
+  // h = 2 comes from the smallest baseline run count: √((1/5 + (1/5 + 1/7) / 2) / (2/2)).
+  assert.ok(
+    Math.abs((band([runs(5, 5), runs(7, 5)]) ?? 0) - Math.sqrt(0.2 + (1 / 5 + 1 / 7) / 2)) < 1e-12,
+  );
 });
 
 test('Bernoulli repeats: close to the analytic 95% bound of the difference of k-run means', () => {
@@ -60,5 +62,5 @@ test('Bernoulli repeats: close to the analytic 95% bound of the difference of k-
     (normalQuantile(0.975) * Math.sqrt(ps.reduce((a, p) => a + (2 * p * (1 - p)) / 4, 0))) / 400;
   const result = noiseBand(tasks, meanDifference, 'resolved', { draws: 2000 });
   assert.ok(result !== null);
-  assert.ok(Math.abs(result.band / analytic - 1) < 0.1, `${result.band} vs ${analytic}`);
+  assert.ok(Math.abs(result / analytic - 1) < 0.1, `${result} vs ${analytic}`);
 });

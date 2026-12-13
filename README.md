@@ -17,12 +17,12 @@ node dist/cli.js examples/baseline.jsonl examples/worse.jsonl --baseline baselin
 ```text
 worse   candidate worse vs baseline baseline · 40 tasks · runs per task 3 vs 3
 
-measure    baseline   candidate   change      95% interval    p        noise band      detectable
+measure    baseline   candidate   change      bootstrap 95%   p        noise band      detectable
 resolved   54.2%      36.7%       −17.5 pts   [−27.5, −8.3]   <0.001   ±8.7 pts        ±12.1 pts
 cost       $1.022     $1.031      +0.9%       [−3.4, +5.1]    0.699    −4.6% / +4.8%   −6.5% / +7.0%
 time       4.5 min    4.5 min     −0.3%       [−4.3, +4.2]    0.903    −4.5% / +4.8%   −6.5% / +7.0%
 
-resolved: moved worse, −17.5 pts (p <0.001, 95% interval [−27.5, −8.3]).
+resolved: moved worse, −17.5 pts (p <0.001, bootstrap 95% interval [−27.5, −8.3]).
 cost: no change detected.
 time: no change detected.
 ```
@@ -42,13 +42,15 @@ node dist/cli.js --help
 
 A measure **moved** when its two-sided test passes at alpha (0.05) after the Holm correction within its family, and its change lies outside the **noise band**: how far apart random halves of the baseline's own repeats land, at the 1 − alpha quantile, rescaled to the comparison's run counts.
 
-| verdict        | when                                                                                                                                                           |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| worse          | a quality measure (resolved, tests_broken, quality) moved worse; or cost or time moved worse and the whole interval lies above its tolerance                   |
-| better         | not worse, and a quality measure moved better; or cost or time moved better, neither moved worse, and every quality measure's interval stays within its margin |
-| only different | anything else                                                                                                                                                  |
+| verdict        | when                                                                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| worse          | a quality measure (resolved, tests_broken, quality) moved worse; or cost or time moved worse and its whole bootstrap interval lies above its tolerance |
+| better         | not worse, and a quality measure moved better; or cost or time moved better, neither moved worse, and every quality measure is shown **non-inferior**  |
+| only different | anything else                                                                                                                                          |
 
-In a report, **uncalibrated** means some baseline task has fewer than two counted runs, so no noise band exists and changes are called on the tests alone. **None could have been** (detected) means so few tasks had differing resolve outcomes that the smallest p the exact test can give is above alpha. **detectable** is the smallest change the test finds with 80% power. The exact method and its limits are in [docs/method.md](docs/method.md).
+**Non-inferior** means a drop larger than the measure's margin is excluded. For resolved, by a lower confidence bound on the mean per-task difference that holds for any number of tasks; at alpha 0.05 it takes 104 tasks with no difference to exclude a drop of 5 points. For tests_broken and quality, by the bootstrap interval, and only when a margin is declared.
+
+In a report, **uncalibrated** means some baseline task has fewer than two counted runs, so no noise band exists and changes are called on the tests alone. **None could have been** (detected) means so few tasks had differing resolve outcomes that the smallest p the exact test can give is above alpha. **detectable** is the smallest change the test finds with 80% power; for resolved it is a dash when no result could pass the test or the change would be 100 points or more. The exact method and its limits are in [docs/method.md](docs/method.md).
 
 ## Records
 
@@ -90,7 +92,7 @@ Refused with exit code 2:
 | `--fail-on worse\|different`    | `worse`                                                     |
 | `--allow-mixed-fingerprints`    | off                                                         |
 
-The config file, with every default and a tolerance on cost (JSON Schema in [schema/config.schema.json](schema/config.schema.json)):
+The config file, with every default, a margin on quality and a tolerance on cost (JSON Schema in [schema/config.schema.json](schema/config.schema.json)):
 
 ```json
 {
@@ -99,16 +101,15 @@ The config file, with every default and a tolerance on cost (JSON Schema in [sch
   "allowMixedFingerprints": false,
   "measures": {
     "resolved": { "margin": 0.05 },
-    "tests_broken": { "margin": 0 },
-    "quality": { "margin": 0 },
+    "quality": { "margin": 0.02 },
     "cost": { "tolerance": 0.1 }
   }
 }
 ```
 
-A **margin** is how far a quality measure may fall and still count as non-inferior (resolved as a fraction of tasks). A **tolerance** is a relative increase of cost or time; there is none by default. Every measure but `resolved` can be set to `"off"`. Command-line flags override the file.
+`alpha` is from 0.001 to 0.2. A **margin** is how far a quality measure may fall and still count as non-inferior: for resolved a fraction of tasks below 1 (0.05 is 5 points), for tests_broken in tests, for quality in score. tests_broken and quality have no default margin; without one, a cost or time gain cannot make the verdict better. A **tolerance** is a relative increase of cost or time; there is none by default. Every measure but `resolved` can be set to `"off"`. Command-line flags override the file.
 
-Formats: `text` (coloured on a terminal unless `NO_COLOR` is set), `markdown` for a CI job summary, and `json` with `schemaVersion`, `verdict`, `passed` and every number in the report. Exit codes: 0 when the gate passes; 1 when the verdict is worse, or only different with `--fail-on different`; 2 for invalid usage, input or configuration, with the errors on stderr.
+Formats: `text` (coloured on a terminal unless `NO_COLOR` is set), `markdown` for a CI job summary, and `json` with `schemaVersion`, `verdict`, `passed`, every number in the report, and per measure the margin or tolerance in force and, for quality measures, the non-inferiority bound and whether it was shown. Exit codes: 0 when the gate passes; 1 when the verdict is worse, or only different with `--fail-on different`; 2 for invalid usage, input or configuration, with the errors on stderr.
 
 ## CI
 

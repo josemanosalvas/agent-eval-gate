@@ -3,13 +3,18 @@ import { resolve } from 'node:path';
 import { z } from 'zod';
 import { fieldProblems } from './records/issues.ts';
 
-const margin = z.strictObject({
+const marginText =
+  'How far the candidate may fall behind the baseline and still count as non-inferior.';
+const margin = z.strictObject({ margin: z.number().min(0).optional().describe(marginText) });
+const resolvedMargin = z.strictObject({
   margin: z
     .number()
     .min(0)
+    .lt(1, { error: 'must be below 1: the margin is a fraction of tasks (0.05 is 5 points)' })
     .optional()
-    .describe('How far below the baseline the candidate may fall and still count as non-inferior.'),
+    .describe(marginText),
 });
+const alphaRange = { error: 'must be between 0.001 and 0.2' };
 const tolerance = z.strictObject({
   tolerance: z
     .number()
@@ -26,11 +31,11 @@ export const configSchema = z
     $schema: z.string().optional(),
     alpha: z
       .number()
-      .gt(0)
-      .lt(1)
+      .min(0.001, alphaRange)
+      .max(0.2, alphaRange)
       .optional()
       .describe(
-        'Significance level, also 1 − the level of intervals and noise bands. Default 0.05.',
+        'Significance level, also 1 − the level of intervals and noise bands. From 0.001 to 0.2; default 0.05.',
       ),
     failOn: z
       .enum(['worse', 'different'])
@@ -43,22 +48,26 @@ export const configSchema = z
     measures: z
       .strictObject({
         resolved: z
-          .strictObject(margin.shape, {
+          .strictObject(resolvedMargin.shape, {
             error: (issue) =>
               issue.code === 'invalid_type'
                 ? 'must be an object; resolved cannot be off'
                 : undefined,
           })
           .optional()
-          .describe('Margin as a fraction of tasks. Default 0.05.'),
+          .describe('Margin as a fraction of tasks, below 1. Default 0.05.'),
         tests_broken: z
           .union([margin, off], offOrAnObject)
           .optional()
-          .describe('Margin in tests. Default 0.'),
+          .describe(
+            'Margin in tests. No default: without one, a cost or time gain cannot make the verdict better.',
+          ),
         quality: z
           .union([margin, off], offOrAnObject)
           .optional()
-          .describe('Margin in score. Default 0.'),
+          .describe(
+            'Margin in score. No default: without one, a cost or time gain cannot make the verdict better.',
+          ),
         cost: z.union([tolerance, off], offOrAnObject).optional().describe('No default tolerance.'),
         time: z.union([tolerance, off], offOrAnObject).optional().describe('No default tolerance.'),
       })
@@ -74,7 +83,7 @@ export const DEFAULTS = {
   alpha: 0.05,
   failOn: 'worse',
   allowMixedFingerprints: false,
-  margins: { resolved: 0.05, tests_broken: 0, quality: 0 },
+  margins: { resolved: 0.05 },
 } as const;
 
 /** The file looked for in the working directory when `--config` is not given. */
@@ -97,7 +106,7 @@ export function loadConfig(cwd: string, file?: string): { config: Config; errors
   }
   let value: unknown;
   try {
-    value = JSON.parse(text);
+    value = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
     return { config: {}, errors: [`${name}: $: not valid JSON`] };
   }

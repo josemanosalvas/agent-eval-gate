@@ -25,6 +25,14 @@ interface Lattice {
   readonly probs: number[];
 }
 
+/** Tasks whose runs are not all alike: 0 < successes < runs. Values must be 0 or 1. */
+export function informativeTasks(tasks: readonly TaskValues[]): number {
+  return tasks.filter(({ baseline, candidate }) => {
+    const successes = sum(baseline) + sum(candidate);
+    return successes > 0 && successes < baseline.length + candidate.length;
+  }).length;
+}
+
 /** Largest number of lattice points the exact null distribution may span. */
 const MAX_LATTICE = 2 ** 23;
 
@@ -84,9 +92,8 @@ function convolve(a: Lattice, b: Lattice, step: number): Lattice {
 
 /**
  * Exact conditional test of a binary measure (values 0 or 1), stratified by
- * task: the exact test for a 2×2×K table (as R's `mantelhaen.test(exact =
- * TRUE)`, here with the mean difference as statistic; exact McNemar with one
- * run per side). Null hypothesis: within each task the candidate's runs are
+ * task: an exact test of a 2×2×K table with the mean difference as statistic
+ * (exact McNemar with one run per side). Null hypothesis: within each task the candidate's runs are
  * exchangeable with the baseline's. Given each task's margins, the
  * candidate's success count is hypergeometric and the mean difference is
  * linear in it, so the exact null distribution is the convolution of the
@@ -175,6 +182,6 @@ export function exactBinaryTest(tasks: readonly TaskValues[]): ExactBinaryTest {
     pTwoSided: Math.min(1, 2 * Math.min(pLower, pUpper)),
     pMin: Math.min(1, 2 * Math.min(first, last)),
     nullSd: Math.sqrt(variance) / n,
-    informativeTasks: strata.filter(({ kb, kc, k }) => k > 0 && k < kb + kc).length,
+    informativeTasks: informativeTasks(tasks),
   };
 }

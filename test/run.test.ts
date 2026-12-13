@@ -139,7 +139,7 @@ test('the formats: text, markdown and json', (t) => {
   );
   assert.match(
     markdown.out,
-    /\n\| measure \| baseline \| candidate \| change \| 95% interval \| p \| noise band \| detectable \|\n\| --- /,
+    /\n\| measure \| baseline \| candidate \| change \| bootstrap 95% \| p \| noise band \| detectable \|\n\| --- /,
   );
   const json = cli(dir, [records, ...names, '--format', 'json']);
   assert.equal(json.code, 0);
@@ -173,6 +173,9 @@ test('the formats: text, markdown and json', (t) => {
     'detectable',
     'pMin',
     'informativeTasks',
+    'margin',
+    'tolerance',
+    'nonInferiority',
     'moved',
   ]);
   assert.equal(parsed.rows[0].baseline, 0.25, 'unrounded natural units');
@@ -266,7 +269,7 @@ test('an invalid configuration exits 2 with file: path: message lines', (t) => {
   assert.equal(result.code, 2);
   assert.equal(result.out, '');
   assert.deepEqual(result.err.trimEnd().split('\n'), [
-    'agent-eval-gate.json: alpha: Too big: expected number to be <1 (got 2)',
+    'agent-eval-gate.json: alpha: must be between 0.001 and 0.2 (got 2)',
     'agent-eval-gate.json: measures.resolved: must be an object; resolved cannot be off (got "off")',
   ]);
   const missing = cli(dir, [records, ...names, '--config', 'nope.json']);
