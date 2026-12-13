@@ -2,4 +2,127 @@
 
 # agent-eval-gate
 
-Created in [T3 Code](https://t3.codes).
+Compares two coding-agent setups run on the same tasks and prints one verdict: better, worse, or only different. A change counts only when it is larger than the difference between repeat runs of the baseline itself.
+
+A setup is anything shipped with a coding agent: harness, model, thinking level, skills, prompts, rules, hooks. The tool reads JSONL run records and gates CI by exit code; it runs no agent and owns no tasks.
+
+## Example
+
+`examples/` holds synthetic records: 40 tasks, 3 repeats per setup, and a planted drop in resolve rate in `worse`.
+
+```sh
+node dist/cli.js examples/baseline.jsonl examples/worse.jsonl --baseline baseline --candidate worse
+```
+
+```text
+worse   candidate worse vs baseline baseline · 40 tasks · runs per task 3 vs 3
+
+measure    baseline   candidate   change      95% interval    p        noise band      detectable
+resolved   54.2%      36.7%       −17.5 pts   [−27.5, −8.3]   <0.001   ±8.7 pts        ±12.1 pts
+cost       $1.022     $1.031      +0.9%       [−3.4, +5.1]    0.699    −4.6% / +4.8%   −6.5% / +7.0%
+time       4.5 min    4.5 min     −0.3%       [−4.3, +4.2]    0.903    −4.5% / +4.8%   −6.5% / +7.0%
+
+resolved: moved worse, −17.5 pts (p <0.001, 95% interval [−27.5, −8.3]).
+cost: no change detected.
+time: no change detected.
+```
+
+The exit code is 1. The A/A pair (`examples/same.jsonl`, `--candidate same`) returns only different with exit code 0. The planted-better pair (`examples/better.jsonl`, `--candidate better`) returns better, resolved +12.5 pts (p 0.011), with exit code 0.
+
+## Run
+
+Node.js 22.19 or later. From a clone:
+
+```sh
+npm ci && npm run build
+node dist/cli.js --help
+```
+
+## Verdict
+
+A measure **moved** when its two-sided test passes at alpha (0.05) after the Holm correction within its family, and its change lies outside the **noise band**: how far apart random halves of the baseline's own repeats land, at the 1 − alpha quantile, rescaled to the comparison's run counts.
+
+| verdict        | when                                                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| worse          | a quality measure (resolved, tests_broken, quality) moved worse; or cost or time moved worse and the whole interval lies above its tolerance                   |
+| better         | not worse, and a quality measure moved better; or cost or time moved better, neither moved worse, and every quality measure's interval stays within its margin |
+| only different | anything else                                                                                                                                                  |
+
+In a report, **uncalibrated** means some baseline task has fewer than two counted runs, so no noise band exists and changes are called on the tests alone. **None could have been** (detected) means so few tasks had differing resolve outcomes that the smallest p the exact test can give is above alpha. **detectable** is the smallest change the test finds with 80% power. The exact method and its limits are in [docs/method.md](docs/method.md).
+
+## Records
+
+One JSON object per line, in one file or several; the optional field `schema` is `"agent-eval-gate/run@1"`. Unknown fields are errors. An optional measure is compared when every counted run of both setups has it. JSON Schema: [schema/run.schema.json](schema/run.schema.json).
+
+| field          | required              | value                                                                         |
+| -------------- | --------------------- | ----------------------------------------------------------------------------- |
+| `setup`        | yes                   | setup name                                                                    |
+| `task`         | yes                   | task id; the same id pairs the runs of both setups                            |
+| `rep`          | yes                   | repeat number, from 1                                                         |
+| `status`       | no, default `ok`      | `ok` counts; `void`: the run broke a rule; `infra_error`: the agent never ran |
+| `resolved`     | when `status` is `ok` | boolean                                                                       |
+| `cost_usd`     | no                    | number ≥ 0                                                                    |
+| `wall_clock_s` | no                    | number > 0                                                                    |
+| `tests_broken` | no                    | integer ≥ 0, lower is better                                                  |
+| `quality`      | no                    | number, higher is better                                                      |
+| `fingerprint`  | no                    | object of strings, numbers or booleans: what was shipped                      |
+
+Rows with `"schema": "plan-execute-evals/sbp-result@1"`, the format the `orchestrator-bench` benchmark publishes, are read directly: `arm` is the setup, re-grades of one session count once, sessions with no output tokens, no cost and an empty patch are `infra_error`, and the fingerprint is built from the versions, models, thinking levels and prompt hashes in the row.
+
+Refused with exit code 2:
+
+- several runs of one task and repeat;
+- selective reruns: extra repeats only on tasks unresolved at their lowest repeat;
+- unbalanced repeats: tasks with different repeats (the error names the `--reps` every task has, when there is one);
+- task sets that differ between the setups, or a task without a counted run;
+- a measure present on only some counted runs, or cost or time summing to 0;
+- counted runs of one setup with different fingerprints, unless allowed;
+- `ok` runs that are unresolved with `cost_usd` 0: infrastructure failures recorded as task failures.
+
+## Options
+
+| option                          | default                                                     |
+| ------------------------------- | ----------------------------------------------------------- |
+| `--baseline`, `--candidate`     | required: the setup names                                   |
+| `--reps <list>`                 | all repeats; `1,2,3` takes only those                       |
+| `--config <file>`               | `agent-eval-gate.json` in the working directory, if present |
+| `--format text\|json\|markdown` | `text`                                                      |
+| `--fail-on worse\|different`    | `worse`                                                     |
+| `--allow-mixed-fingerprints`    | off                                                         |
+
+The config file, with every default and a tolerance on cost (JSON Schema in [schema/config.schema.json](schema/config.schema.json)):
+
+```json
+{
+  "alpha": 0.05,
+  "failOn": "worse",
+  "allowMixedFingerprints": false,
+  "measures": {
+    "resolved": { "margin": 0.05 },
+    "tests_broken": { "margin": 0 },
+    "quality": { "margin": 0 },
+    "cost": { "tolerance": 0.1 }
+  }
+}
+```
+
+A **margin** is how far a quality measure may fall and still count as non-inferior (resolved as a fraction of tasks). A **tolerance** is a relative increase of cost or time; there is none by default. Every measure but `resolved` can be set to `"off"`. Command-line flags override the file.
+
+Formats: `text` (coloured on a terminal unless `NO_COLOR` is set), `markdown` for a CI job summary, and `json` with `schemaVersion`, `verdict`, `passed` and every number in the report. Exit codes: 0 when the gate passes; 1 when the verdict is worse, or only different with `--fail-on different`; 2 for invalid usage, input or configuration, with the errors on stderr.
+
+## CI
+
+```sh
+node dist/cli.js examples/baseline.jsonl examples/same.jsonl --baseline baseline --candidate same \
+  --format markdown >> "$GITHUB_STEP_SUMMARY"
+```
+
+With your records in place of the examples, the report lands in the job summary and exit code 1 fails the step.
+
+## Related tools
+
+NVIDIA NeMo Evaluator's `nel compare` runs paired tests on repeat-averaged results against a declared maximum drop, and `evalnoise` measures a noise floor from a separate A/A run. Threshold-based gates (promptfoo, DeepEval, Langfuse's CI gate) compare a score with a fixed number. agent-eval-gate takes its noise band from the baseline's own repeats and ranks quality above cost and time in one verdict for a whole agent setup. The three-way verdict follows criterion.rs and Go's benchstat; taking the threshold from measured noise follows rustc-perf.
+
+## Development
+
+`npm run check` runs lint, format check, type check, tests, build, and the schema and example checks. Licence: [MIT](LICENSE).
