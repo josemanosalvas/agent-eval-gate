@@ -53,7 +53,6 @@ test('a sound comparison: sorted tasks, ok runs by repeat, measures, summaries',
   );
   assert.deepEqual(comparison.measures, ['resolved', 'cost', 'time']);
   assert.deepEqual(comparison.baseline.runs, { ok: 3, void: 1, infraError: 0 });
-  assert.deepEqual(comparison.baseline.reps, [1, 2]);
   assert.deepEqual(comparison.candidate.fingerprints, [{ fingerprint: {}, runs: 4 }]);
 });
 
@@ -200,32 +199,91 @@ test('partial-measure: runs that do not count are not looked at', () => {
   assert.deepEqual(codes(runs), ['warning:excluded-runs']);
 });
 
-test('suspect-infra-failure: an unresolved ok run with zero cost', () => {
-  const runs = pairedRuns(tasks, { failing: ['t2'] }).map((r) =>
-    r.setup === 'cand' && r.task === 't2' ? { ...r, costUsd: 0 } : r,
-  );
+const withCost = (runs: readonly Run[], setup: string, task: string, costUsd: number) =>
+  runs.map((r) => (r.setup === setup && r.task === task ? { ...r, costUsd } : r));
+
+test('zero-measure: an unresolved ok run with zero cost is probably an infrastructure failure', () => {
+  const runs = withCost(pairedRuns(tasks, { failing: ['t2'] }), 'cand', 't2', 0);
   const { problems } = selectComparison(runs, options);
   assert.deepEqual(
     problems.map((p) => p.code),
-    ['suspect-infra-failure'],
+    ['zero-measure'],
   );
-  assert.match(problems[0]!.message, /mark them status "infra_error": runs\.jsonl:\d+/);
-  const resolvedFree = pairedRuns(tasks).map((r) =>
-    r.setup === 'cand' && r.task === 't2' ? { ...r, costUsd: 0 } : r,
-  );
-  assert.deepEqual(codes(resolvedFree), []);
+  const message = problems[0]!.message;
+  assert.match(message, /^cost_usd is not above 0 on 1 counted run: runs\.jsonl:\d+\. /);
+  assert.match(message, /1 unresolved run of them looks like an infrastructure failure/);
+  assert.match(message, /give it status "infra_error"/);
+  assert.match(message, /switch cost off in the configuration \("measures": \{"cost": "off"\}\)$/);
+  const resolvedFree = withCost(pairedRuns(tasks), 'cand', 't2', 0);
+  const free = selectComparison(resolvedFree, options).problems[0]!.message;
+  assert.ok(!free.includes('infrastructure failure'));
 });
 
-test('zero-total: a setup whose cost sums to 0 while cost is in use', () => {
-  const free = pairedRuns(tasks).map((r) => (r.setup === 'cand' ? { ...r, costUsd: 0 } : r));
-  const { problems } = selectComparison(free, options);
+test('zero-measure: any counted run with a zero, though each total is positive', () => {
+  const some = withCost(pairedRuns(tasks), 'base', 't1', 0);
+  const { problems } = selectComparison(some, options);
   assert.deepEqual(
     problems.map((p) => p.code),
-    ['zero-total'],
+    ['zero-measure'],
   );
-  assert.match(problems[0]!.message, /setup "cand": cost_usd sums to 0/);
+  assert.match(problems[0]!.message, /cost_usd is not above 0 on 1 counted run/);
+  const several = pairedRuns(tasks).map((r) => (r.task === 't1' ? { ...r, costUsd: 0 } : r));
+  const message = selectComparison(several, options).problems[0]!.message;
+  assert.match(message, /on 2 counted runs: runs\.jsonl:\d+, runs\.jsonl:\d+\./);
   const noTime = pairedRuns(tasks).map((r) => (r.setup === 'base' ? { ...r, wallClockS: 0 } : r));
-  assert.deepEqual(codes(noTime), ['error:zero-total']);
+  const timeProblems = selectComparison(noTime, options).problems;
+  assert.deepEqual(
+    timeProblems.map((p) => p.code),
+    ['zero-measure'],
+  );
+  assert.match(timeProblems[0]!.message, /^wall_clock_s is not above 0 on 3 counted runs/);
+  assert.match(timeProblems[0]!.message, /\("measures": \{"time": "off"\}\)$/);
+});
+
+test('zero-measure: locations come in the order of the input', () => {
+  const interleaved = pairedRuns(tasks).sort((a, b) => a.task.localeCompare(b.task));
+  const zeroed = interleaved.map((r) =>
+    r.task === 't1' || r.task === 't3' ? { ...r, costUsd: 0 } : r,
+  );
+  const lines = selectComparison(zeroed, options)
+    .problems[0]!.message.match(/runs\.jsonl:(\d+)/g)!
+    .map((l) => zeroed.findIndex((r) => `runs.jsonl:${r.source.line}` === l));
+  assert.deepEqual(
+    lines,
+    [...lines].sort((a, b) => a - b),
+  );
+  assert.equal(lines.length, 4);
+});
+
+test('zero-measure: lists the first locations only', () => {
+  const many = pairedRuns(Array.from({ length: 12 }, (_, i) => `t${i}`)).map((r) => ({
+    ...r,
+    costUsd: 0,
+  }));
+  const message = selectComparison(many, options).problems[0]!.message;
+  assert.match(message, /on 24 counted runs: (runs\.jsonl:\d+, ){9}runs\.jsonl:\d+ and 14 more\./);
+});
+
+test('zero-measure: a measure the configuration switches off is not checked', () => {
+  const free = pairedRuns(tasks, { failing: ['t2'] }).map((r) => ({ ...r, costUsd: 0 }));
+  assert.deepEqual(codes(free), ['error:zero-measure']);
+  const off = selectComparison(free, { ...options, switchedOff: ['cost'] });
+  assert.deepEqual(off.problems, []);
+  assert.deepEqual(off.comparison?.measures, ['resolved', 'time']);
+  assert.deepEqual(codes(free, { switchedOff: ['time'] }), ['error:zero-measure']);
+  const partial = pairedRuns(tasks).map((r) => (r.task === 't1' ? { ...r, costUsd: null } : r));
+  assert.deepEqual(codes(partial), ['error:partial-measure']);
+  assert.deepEqual(codes(partial, { switchedOff: ['cost'] }), []);
+});
+
+test('zero-measure: no run that reaches the comparison has a zero total', () => {
+  const runs = withCost(pairedRuns(tasks), 'base', 't1', 0.000001);
+  const { comparison } = selectComparison(runs, options);
+  assert.ok(comparison);
+  for (const side of ['baseline', 'candidate'] as const) {
+    const total = comparison.tasks.flatMap((t) => t[side]).reduce((n, r) => n + r.costUsd!, 0);
+    assert.ok(total > 0);
+  }
 });
 
 test('mixed-fingerprints: an error with the differing keys and run counts, a warning when allowed', () => {
@@ -276,7 +334,10 @@ test('excluded-runs: a warning with the counts of void and infra_error runs', ()
     problems.map((p) => [p.severity, p.code]),
     [['warning', 'excluded-runs']],
   );
-  assert.match(problems[0]!.message, /setup "cand": 1 void and 2 infra_error runs/);
+  assert.match(
+    problems[0]!.message,
+    /setup "cand": 1 void run and 2 infra_error runs are not counted/,
+  );
   assert.deepEqual(codes(runs, { reps: [1] }), []);
 });
 
@@ -291,4 +352,126 @@ test('every error is reported, not only the first', () => {
     'error:task-mismatch',
     'error:unbalanced-repeats',
   ]);
+});
+
+test('mixed-fingerprints: groups with the same run count are listed by fingerprint text, not by line order', () => {
+  const withHarness = (order: readonly string[]) =>
+    pairedRuns(order).map((r) =>
+      r.setup === 'base' ? { ...r, fingerprint: { harness: `h-${r.task}` } } : r,
+    );
+  const messages = [
+    ['t3', 't2', 't1'],
+    ['t1', 't2', 't3'],
+    ['t2', 't3', 't1'],
+  ].map((order) => selectComparison(withHarness(order), options).problems[0]!.message);
+  assert.match(messages[0]!, /harness: h-t1 \(1 run\), h-t2 \(1 run\), h-t3 \(1 run\)/);
+  assert.deepEqual(messages[1], messages[0]);
+  assert.deepEqual(messages[2], messages[0]);
+  const { comparison } = selectComparison(withHarness(['t3', 't1', 't2']), {
+    ...options,
+    allowMixedFingerprints: true,
+  });
+  assert.deepEqual(
+    comparison!.baseline.fingerprints.map((f) => f.fingerprint['harness']),
+    ['h-t1', 'h-t2', 'h-t3'],
+  );
+});
+
+test('mixed-fingerprints: keys such as __proto__ and constructor are plain data', () => {
+  const plainFingerprint = (entries: [string, string][]) => {
+    const fingerprint = Object.create(null) as Record<string, string>;
+    for (const [key, value] of entries) fingerprint[key] = value;
+    return fingerprint;
+  };
+  const runs = pairedRuns(tasks).map((r) =>
+    r.setup === 'base' && r.task === 't1'
+      ? { ...r, fingerprint: plainFingerprint([['__proto__', 'y']]) }
+      : r.setup === 'base' && r.task === 't2'
+        ? { ...r, fingerprint: plainFingerprint([['constructor', 'z']]) }
+        : r,
+  );
+  const { problems } = selectComparison(runs, options);
+  assert.deepEqual(
+    problems.map((p) => p.code),
+    ['mixed-fingerprints'],
+  );
+  assert.match(problems[0]!.message, /__proto__: y \(1 run\), \(absent\) \(2 runs\)/);
+  assert.match(problems[0]!.message, /constructor: \(absent\) \(2 runs\), z \(1 run\)/);
+  // Ordinary objects, which inherit `constructor`, are read as plain data too.
+  const inherited = pairedRuns(tasks).map((r) =>
+    r.setup === 'base' && r.task === 't1' ? { ...r, fingerprint: { constructor: 'z' } } : r,
+  );
+  assert.match(
+    selectComparison(inherited, options).problems[0]!.message,
+    /constructor: \(absent\) \(2 runs\), z \(1 run\)/,
+  );
+});
+
+test('setups and tasks named like object members are plain data', () => {
+  const names = ['__proto__', 'constructor', 'toString', 'hasOwnProperty'];
+  const runs = ['constructor', '__proto__'].flatMap((setup) =>
+    names.map((task) => run({ setup, task })),
+  );
+  const { comparison, problems } = selectComparison(runs, {
+    baseline: 'constructor',
+    candidate: '__proto__',
+  });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(comparison?.tasks.map((t) => t.task).sort(), [...names].sort());
+  assert.ok(comparison?.tasks.every((t) => t.baseline.length === 1 && t.candidate.length === 1));
+});
+
+test('selective-reruns: says what the lowest repeat was, and agrees in number', () => {
+  const extra = (setup: string, task: string, status?: 'void' | 'infra_error') =>
+    run({ setup, task, rep: 2, ...(status ? { status, resolved: null } : {}) });
+  const failedThenRerun = (voided: readonly string[]) =>
+    pairedRuns(tasks, { failing: ['t1', 't2'] }).map((r) =>
+      r.setup === 'base' && voided.includes(r.task)
+        ? { ...r, status: 'void' as const, resolved: null }
+        : r,
+    );
+  // Both tasks were unresolved at repeat 1, then rerun.
+  const two = [
+    ...pairedRuns(tasks, { failing: ['t1', 't2'] }),
+    extra('base', 't1'),
+    extra('base', 't2'),
+  ];
+  assert.match(
+    selectComparison(two, options).problems[0]!.message,
+    /^setup "base": 2 tasks of 3 have extra repeats \(repeat 1: 3 tasks, repeat 2: 2 tasks\), and none of them was resolved at its lowest repeat \(2 unresolved\)\./,
+  );
+  // One task whose first run was void, which is not "unresolved".
+  const one = [...failedThenRerun(['t1']), extra('base', 't1')];
+  const message = selectComparison(
+    one.filter((r) => !(r.setup === 'base' && r.task === 't2' && r.rep === 2)),
+    options,
+  ).problems.find((p) => p.code === 'selective-reruns')!.message;
+  assert.match(
+    message,
+    /^setup "base": 1 task of 3 has extra repeats \(.*\), and its lowest repeat was void\./,
+  );
+  assert.ok(!message.includes('unresolved'));
+  const mixed = selectComparison(
+    [...failedThenRerun(['t1']), extra('base', 't1'), extra('base', 't2')],
+    options,
+  ).problems.find((p) => p.code === 'selective-reruns')!.message;
+  assert.match(mixed, /\(1 unresolved, 1 void\)/);
+});
+
+test('messages agree in number: one run, several runs', () => {
+  const one = selectComparison(pairedRuns(tasks), { ...options, switchedOff: [] });
+  assert.deepEqual(one.problems, []);
+  const voided = excluded(pairedRuns(tasks, { reps: [1, 2] }), 'base', 't1', 2, 'void');
+  const [warning] = selectComparison(voided, options).problems;
+  assert.equal(warning!.message, 'setup "base": 1 void run and 0 infra_error runs are not counted');
+});
+
+test('selection of thousands of tasks is not quadratic', () => {
+  const many = Array.from({ length: 5000 }, (_, i) => `task-${i}`);
+  const runs = pairedRuns(many, { reps: [1, 2, 3, 4, 5] });
+  const started = performance.now();
+  const { comparison } = selectComparison(runs, options);
+  const seconds = (performance.now() - started) / 1000;
+  assert.equal(comparison?.tasks.length, 5000);
+  assert.ok(seconds < 2, `selection took ${seconds.toFixed(2)} s`);
 });

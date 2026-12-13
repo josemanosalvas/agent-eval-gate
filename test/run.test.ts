@@ -69,10 +69,12 @@ test('input errors exit 2 with an empty stdout and every error on stderr, withou
   assert.equal(result.code, 2);
   assert.equal(result.out, '');
   const lines = result.err.trimEnd().split('\n');
-  assert.ok(lines.length >= 3);
+  assert.ok(lines.length >= 2);
   assert.ok(lines.some((l) => l.startsWith(`${bad}:1: `)));
   assert.ok(lines.some((l) => l === `${bad}:2: $: not valid JSON`));
-  assert.ok(lines.some((l) => l.includes('candidate setup "nope" is not in the records')));
+  // Errors in reading are reported alone: the records read are incomplete.
+  assert.ok(!lines.some((l) => l.includes('is not in the records')));
+  assert.ok(lines.every((l) => l.startsWith(`${bad}:`)));
   assert.ok(!result.err.includes('Usage:'));
 });
 

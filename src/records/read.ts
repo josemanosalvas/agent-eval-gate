@@ -1,11 +1,16 @@
 import { readFileSync } from 'node:fs';
 import type { z } from 'zod';
 import { fieldProblems } from './issues.ts';
+import { plainRecord } from './plain.ts';
 import { RUN_SCHEMA, runSchema } from './run-schema.ts';
 import { SBP_SCHEMA, adaptSbpRows, sbpRowSchema, type SbpEntry } from './sbp.ts';
 import type { Problem, Run } from './types.ts';
 
 const SHOWN_PER_KIND = 10;
+
+const FINGERPRINT_TYPE = 'must be a string, number or boolean';
+const isScalar = (value: unknown) =>
+  typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 
 function describeSchema(value: unknown): string {
   return typeof value === 'string' ? JSON.stringify(value.slice(0, 40)) : `of type ${typeof value}`;
@@ -24,6 +29,9 @@ function readFile(file: string, runs: Run[], problems: Problem[]): void {
     });
     return;
   }
+
+  // A byte order mark is not part of the first line.
+  if (content.charCodeAt(0) === 0xfeff) content = content.slice(1);
 
   const counts = new Map<string, { code: string; text: string; n: number }>();
   const report = (line: number, code: string, path: string, what: string) => {
@@ -77,6 +85,12 @@ function readFile(file: string, runs: Run[], problems: Problem[]): void {
       return;
     }
     const run = parsed.data;
+    // The schema drops a `__proto__` key, so the fingerprint is read from the line itself.
+    const shipped = (value as { fingerprint?: Record<string, unknown> | null }).fingerprint;
+    if (shipped && Object.hasOwn(shipped, '__proto__') && !isScalar(shipped['__proto__'])) {
+      report(line, 'invalid-record', 'fingerprint.__proto__', FINGERPRINT_TYPE);
+      return;
+    }
     runs.push({
       setup: run.setup,
       task: run.task,
@@ -87,9 +101,7 @@ function readFile(file: string, runs: Run[], problems: Problem[]): void {
       wallClockS: run.wall_clock_s ?? null,
       testsBroken: run.tests_broken ?? null,
       quality: run.quality ?? null,
-      fingerprint: Object.fromEntries(
-        Object.entries(run.fingerprint ?? {}).map(([key, v]) => [key, String(v)]),
-      ),
+      fingerprint: plainRecord(Object.entries(shipped ?? {}).map(([key, v]) => [key, String(v)])),
       source: { file, line },
     });
   });

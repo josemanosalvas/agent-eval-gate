@@ -1,10 +1,18 @@
 import { z } from 'zod';
+import { plainRecord } from './plain.ts';
 import type { Run } from './types.ts';
 
 /** The value of `schema` of the rows `orchestrator-bench` publishes. */
 export const SBP_SCHEMA = 'plan-execute-evals/sbp-result@1';
 
 const text = z.string().nullish();
+
+// A date and time as the benchmark writes it; without an offset the time is local.
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
+const timeOf = (value: string) => (TIME.test(value) ? Date.parse(value) : Number.NaN);
+const aTime = z.string().refine((value) => !Number.isNaN(timeOf(value)), {
+  error: 'must be a date and time such as 2030-01-01T10:00:00Z',
+});
 const state = z.object({ commit: text, dirty: z.boolean().nullish() }).nullish();
 const prompt = z.object({ sha256: text }).nullish();
 const version = z.union([z.string(), z.number()]).nullish();
@@ -15,7 +23,7 @@ export const sbpRowSchema = z.object({
   arm: z.string().min(1),
   task: z.string().min(1),
   rep: z.int().min(1),
-  started_at: z.string(),
+  started_at: aTime,
   ended_at: z.string(),
   wall_clock_ms: z.number().min(0),
   resolved: z.boolean(),
@@ -77,9 +85,9 @@ function isInfrastructureFailure(row: SbpRow): boolean {
 const short = (hash: string | null | undefined) => hash?.slice(0, 12);
 
 function fingerprintOf(row: SbpRow): Record<string, string> {
-  const fingerprint: Record<string, string> = {};
+  const entries: [string, string][] = [];
   const set = (key: string, value: string | number | null | undefined) => {
-    if (value !== null && value !== undefined) fingerprint[key] = String(value);
+    if (value !== null && value !== undefined) entries.push([key, String(value)]);
   };
   const commit = (s: { commit?: string | null; dirty?: boolean | null } | null | undefined) =>
     s?.commit ? `${short(s.commit)}${s.dirty ? '+dirty' : ''}` : undefined;
@@ -104,27 +112,46 @@ function fingerprintOf(row: SbpRow): Record<string, string> {
   set('bash_guard', variant?.bash_guard);
   set('benchmark', benchmark?.name);
   set('benchmark_commit', short(benchmark?.commit));
-  return fingerprint;
+  return plainRecord(entries);
+}
+
+/** One agent session of a run id: its last row is its grade. */
+interface Session {
+  grade: SbpEntry;
+  readonly firstLine: number;
+  readonly started: number;
 }
 
 /**
  * Turns the rows of one file into runs, one per run id. Rows with the same start and end
- * are one agent session and its last row is its grade; the first session that was not an
- * infrastructure failure counts and later ones are set aside. A run id with no real
- * session becomes an `infra_error` run.
+ * are one agent session and its last row is its grade; the earliest session by `started_at`
+ * (ties by first line) that was not an infrastructure failure counts and later ones are set
+ * aside, wherever they stand in the file. A run id with no real session becomes an
+ * `infra_error` run, taken from its latest session.
  */
 export function adaptSbpRows(entries: readonly SbpEntry[], file: string): Run[] {
-  const byRunId = new Map<string, Map<string, SbpEntry>>();
+  const byRunId = new Map<string, Map<string, Session>>();
   for (const entry of entries) {
-    const sessions = byRunId.get(entry.row.run_id) ?? new Map<string, SbpEntry>();
-    sessions.set(session(entry.row), entry);
+    const sessions = byRunId.get(entry.row.run_id) ?? new Map<string, Session>();
+    const key = session(entry.row);
+    const known = sessions.get(key);
+    if (known) known.grade = entry;
+    else {
+      sessions.set(key, {
+        grade: entry,
+        firstLine: entry.line,
+        started: timeOf(entry.row.started_at),
+      });
+    }
     byRunId.set(entry.row.run_id, sessions);
   }
   const runs: Run[] = [];
   for (const sessions of byRunId.values()) {
-    const grades = [...sessions.values()];
-    const counted = grades.find((g) => !isInfrastructureFailure(g.row));
-    const { row, line } = counted ?? grades[grades.length - 1]!;
+    const ordered = [...sessions.values()].sort(
+      (a, b) => a.started - b.started || a.firstLine - b.firstLine,
+    );
+    const counted = ordered.find((s) => !isInfrastructureFailure(s.grade.row));
+    const { row, line } = (counted ?? ordered[ordered.length - 1]!).grade;
     const status = !counted ? 'infra_error' : row.void != null ? 'void' : 'ok';
     runs.push({
       setup: row.arm,

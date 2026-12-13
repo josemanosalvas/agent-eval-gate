@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Format } from './report.ts';
 
@@ -54,6 +55,7 @@ export function parseCommandLine(argv: readonly string[]): Command {
       args: [...argv],
       allowPositionals: true,
       strict: true,
+      tokens: true,
       options: {
         baseline: { type: 'string' },
         candidate: { type: 'string' },
@@ -69,7 +71,7 @@ export function parseCommandLine(argv: readonly string[]): Command {
   } catch (error) {
     return { kind: 'error', messages: [error instanceof Error ? error.message : String(error)] };
   }
-  const { values, positionals } = parsed;
+  const { values, positionals, tokens } = parsed;
   if (values.help) return { kind: 'help' };
   if (values.version) return { kind: 'version' };
 
@@ -77,6 +79,28 @@ export function parseCommandLine(argv: readonly string[]): Command {
   const format = values.format ?? 'text';
   const failOn = values['fail-on'];
   const messages: string[] = [];
+  // A flag that takes one value must not be given twice: one of the two would be ignored.
+  const given = new Map<string, string[]>();
+  for (const token of tokens) {
+    if (token.kind !== 'option' || token.value === undefined) continue;
+    given.set(token.name, [...(given.get(token.name) ?? []), token.value]);
+  }
+  for (const [name, all] of given) {
+    if (all.length > 1) {
+      messages.push(`--${name} was given more than once (${all.join(', ')}); give it once`);
+    }
+  }
+  // The same file twice would make every run a duplicate of itself.
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const file of positionals) {
+    const path = resolve(file);
+    if (seen.has(path) && !repeated.has(path)) {
+      messages.push(`the records file "${file}" was given more than once`);
+      repeated.add(path);
+    }
+    seen.add(path);
+  }
   if (positionals.length === 0) messages.push('missing records file');
   if (baseline === undefined) messages.push('missing --baseline');
   if (candidate === undefined) messages.push('missing --candidate');

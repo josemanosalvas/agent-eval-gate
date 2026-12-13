@@ -18,9 +18,8 @@ export interface Spec {
   readonly time?: Generator<number>;
 }
 
-const summary = (name: string, ok: number, reps: number): SetupSummary => ({
+const summary = (name: string, ok: number): SetupSummary => ({
   name,
-  reps: Array.from({ length: reps }, (_, i) => i + 1),
   runs: { ok, void: 0, infraError: 0 },
   fingerprints: [],
 });
@@ -60,8 +59,8 @@ export function comparison(spec: Spec): Comparison {
       });
     });
   return {
-    baseline: summary('base', spec.tasks * reps.base, reps.base),
-    candidate: summary('cand', spec.tasks * reps.cand, reps.cand),
+    baseline: summary('base', spec.tasks * reps.base),
+    candidate: summary('cand', spec.tasks * reps.cand),
     tasks: Array.from({ length: spec.tasks }, (_, task) => ({
       task: `task-${String(task).padStart(3, '0')}`,
       baseline: runsOf(task, 'base'),

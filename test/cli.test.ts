@@ -161,3 +161,126 @@ test('parseCommandLine maps argv to a command', () => {
     },
   );
 });
+
+test('a single-valued flag given twice is a usage error', (t) => {
+  const dir = withRecords(t, recordLines(fixed));
+  const result = run(
+    dir,
+    'records.jsonl',
+    '--baseline',
+    'cand',
+    '--baseline',
+    'base',
+    '--candidate',
+    'cand',
+  );
+  assert.equal(result.code, 2);
+  assert.equal(result.stdout, '');
+  assert.match(
+    result.stderr,
+    /^agent-eval-gate: --baseline was given more than once \(cand, base\); give it once\n/,
+  );
+  assert.ok(result.stderr.endsWith(USAGE));
+  const command = parseCommandLine(['r.jsonl', ...names, '--format=json', '--format', 'text']);
+  assert.equal(command.kind, 'error');
+  assert.deepEqual(
+    parseCommandLine([
+      'r.jsonl',
+      ...names,
+      '--allow-mixed-fingerprints',
+      '--allow-mixed-fingerprints',
+    ]).kind,
+    'compare',
+  );
+});
+
+test('the same records file given twice is a usage error that names it', (t) => {
+  const dir = withRecords(t, recordLines(fixed));
+  const result = run(dir, 'records.jsonl', './records.jsonl', ...names);
+  assert.equal(result.code, 2);
+  assert.equal(result.stdout, '');
+  assert.match(
+    result.stderr,
+    /^agent-eval-gate: the records file ".\/records\.jsonl" was given more than once\n/,
+  );
+  assert.ok(!result.stderr.includes('several runs'));
+  const other = join(dir, 'other.jsonl');
+  writeFileSync(other, recordLines(fixed));
+  assert.equal(run(dir, 'records.jsonl', 'other.jsonl', ...names).code, 2);
+});
+
+test('errors in reading are reported alone, without selection noise', (t) => {
+  const dir = withRecords(t, recordLines(fixed));
+  const missing = run(dir, 'nowhere.jsonl', ...names);
+  assert.deepEqual(missing, {
+    code: 2,
+    stdout: '',
+    stderr: 'nowhere.jsonl: cannot read the file (ENOENT)\n',
+  });
+  writeFileSync(join(dir, 'bad.jsonl'), 'not json\n');
+  const bad = run(dir, 'bad.jsonl', ...names);
+  assert.equal(bad.code, 2);
+  assert.equal(bad.stderr, 'bad.jsonl:1: $: not valid JSON\n');
+  const half = run(dir, 'records.jsonl', 'bad.jsonl', ...names);
+  assert.equal(half.stderr, 'bad.jsonl:1: $: not valid JSON\n');
+});
+
+test('cost that is zero on some run is an input error unless the configuration switches it off', (t) => {
+  const lines = recordLines(fixed).trimEnd().split('\n');
+  lines[0] = JSON.stringify({ ...JSON.parse(lines[0]!), cost_usd: 0 });
+  const dir = withRecords(t, `${lines.join('\n')}\n`);
+  const refused = run(dir, 'records.jsonl', ...names);
+  assert.equal(refused.code, 2);
+  assert.equal(refused.stdout, '');
+  assert.match(refused.stderr, /^cost_usd is not above 0 on 1 counted run: records\.jsonl:1\./);
+  assert.match(
+    refused.stderr,
+    /switch cost off in the configuration \("measures": \{"cost": "off"\}\)\n$/,
+  );
+  writeFileSync(join(dir, 'agent-eval-gate.json'), '{"measures":{"cost":"off"}}');
+  const off = run(dir, 'records.jsonl', ...names);
+  assert.equal(off.code, 0);
+  assert.match(off.stdout, /\nresolved /);
+  assert.match(off.stdout, /\ntime /);
+  assert.ok(!off.stdout.includes('\ncost '));
+  // A free or local model: every cost is 0.
+  const free = recordLines(fixed)
+    .trimEnd()
+    .split('\n')
+    .map((l) => JSON.stringify({ ...JSON.parse(l), cost_usd: 0 }))
+    .join('\n');
+  writeFileSync(join(dir, 'records.jsonl'), `${free}\n`);
+  assert.equal(run(dir, 'records.jsonl', ...names).code, 0);
+});
+
+test('names such as __proto__ and constructor are plain data end to end', (t) => {
+  const record = (setup: string, task: string, fingerprint?: object) =>
+    JSON.stringify({
+      setup,
+      task,
+      rep: 1,
+      resolved: true,
+      ...(fingerprint ? { fingerprint } : {}),
+    });
+  const lines = [
+    '{"setup":"base","task":"__proto__","rep":1,"resolved":true,"fingerprint":{"__proto__":"y"}}',
+    record('base', 'constructor', {}),
+    record('cand', '__proto__'),
+    record('cand', 'constructor'),
+  ];
+  const dir = withRecords(t, `${lines.join('\n')}\n`);
+  const mixed = run(dir, 'records.jsonl', ...names);
+  assert.equal(mixed.code, 2);
+  assert.match(
+    mixed.stderr,
+    /setup "base": counted runs carry 2 different fingerprints\. __proto__: y \(1 run\), \(absent\) \(1 run\)\./,
+  );
+  const allowed = run(dir, 'records.jsonl', ...names, '--allow-mixed-fingerprints');
+  assert.equal(allowed.code, 0);
+  assert.match(allowed.stdout, /· 2 tasks ·/);
+  assert.match(allowed.stdout, /__proto__: y \(1 run\), \(absent\) \(1 run\)/);
+  const odd = [record('constructor', '__proto__'), record('__proto__', '__proto__')];
+  writeFileSync(join(dir, 'odd.jsonl'), `${odd.join('\n')}\n`);
+  const names2 = ['--baseline', 'constructor', '--candidate', '__proto__'];
+  assert.equal(run(dir, 'odd.jsonl', ...names2).code, 0);
+});

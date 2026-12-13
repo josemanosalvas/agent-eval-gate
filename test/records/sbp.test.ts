@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readLines } from './helpers.ts';
+import { plain, readLines } from './helpers.ts';
 
 interface RowOptions {
   runId?: string;
@@ -59,7 +59,7 @@ const retry = { start: '2030-01-01T12:00:00.000Z', end: '2030-01-01T12:05:00.000
 test('maps a row to a run', () => {
   const { runs, problems, file } = readLines([row()]);
   assert.deepEqual(problems, []);
-  assert.deepEqual(runs, [
+  assert.deepEqual(plain(runs), [
     {
       setup: 'base',
       task: 'example__repo-1',
@@ -194,7 +194,7 @@ test('omits fingerprint keys whose source is absent', () => {
     benchmark: null,
   };
   const { runs } = readLines([sparse]);
-  assert.deepEqual(runs[0]!.fingerprint, { price_table: 'example-prices-1' });
+  assert.deepEqual({ ...runs[0]!.fingerprint }, { price_table: 'example-prices-1' });
 });
 
 test('a row missing a field the adapter needs is an error with file and line', () => {
@@ -218,4 +218,74 @@ test('fields the adapter does not read are ignored', () => {
   ]);
   assert.deepEqual(problems, []);
   assert.equal(runs.length, 1);
+});
+
+test('the earliest session by started_at counts, wherever it stands in the file', () => {
+  const early = { start: '2030-01-01T10:00:00.000Z', end: '2030-01-01T10:05:00.000Z' };
+  const late = { start: '2030-01-01T12:00:00.000Z', end: '2030-01-01T12:05:00.000Z' };
+  const lines = [row({ ...early, resolved: false }), row({ ...late, resolved: true })];
+  for (const order of [lines, [...lines].reverse()]) {
+    const { runs, problems, file } = readLines(order);
+    assert.deepEqual(problems, []);
+    assert.deepEqual(
+      runs.map((r) => [r.status, r.resolved, r.source]),
+      [['ok', false, { file, line: order.indexOf(lines[0]!) + 1 }]],
+    );
+  }
+});
+
+test('sessions are ordered as times, not as text', () => {
+  // 10:00 at +02:00 is 08:00 UTC, earlier than 09:00Z, though "09" sorts first as text.
+  const { runs } = readLines([
+    row({ start: '2030-01-01T09:00:00Z', end: '2030-01-01T09:05:00Z', resolved: true }),
+    row({ start: '2030-01-01T10:00:00+02:00', end: '2030-01-01T10:05:00+02:00', resolved: false }),
+  ]);
+  assert.deepEqual(
+    runs.map((r) => r.resolved),
+    [false],
+  );
+});
+
+test('an infrastructure failure is set aside whichever line it is on', () => {
+  const real = row({ ...retry, resolved: false });
+  const down = infra({ start: '2030-01-01T13:00:00.000Z', end: '2030-01-01T13:01:00.000Z' });
+  const { runs } = readLines([down, real, infra()]);
+  assert.deepEqual(
+    runs.map((r) => [r.status, r.resolved, r.costUsd]),
+    [['ok', false, 0.5]],
+  );
+  // With no real session, the latest one stands for the run, whatever the line order.
+  const a = infra({ start: '2030-01-01T10:00:00.000Z', end: '2030-01-01T10:01:00.000Z' });
+  const b = infra({ start: '2030-01-01T11:00:00.000Z', end: '2030-01-01T11:01:00.000Z' });
+  const sources = [
+    [a, b],
+    [b, a],
+  ].map((order) => readLines(order).runs[0]!.source.line);
+  assert.deepEqual(sources, [2, 1]);
+});
+
+test('sessions that start together are ordered by their first line', () => {
+  const same = '2030-01-01T10:00:00.000Z';
+  const { runs, file } = readLines([
+    row({ start: same, end: '2030-01-01T10:09:00.000Z', resolved: true }),
+    row({ start: same, end: '2030-01-01T10:05:00.000Z', resolved: false }),
+  ]);
+  assert.deepEqual(
+    runs.map((r) => [r.resolved, r.source]),
+    [[true, { file, line: 1 }]],
+  );
+});
+
+test('a started_at that is not a time is an invalid record with file and line', () => {
+  const lines = ['yesterday', '2030-01-01', '2030-13-45T10:00:00Z', ''].map((start) =>
+    row({ start }),
+  );
+  const { runs, problems, file } = readLines(lines);
+  assert.deepEqual(runs, []);
+  assert.deepEqual(
+    problems.map((p) => p.message.replace(/ \(got .*\)$/, '')),
+    [1, 2, 3, 4].map(
+      (n) => `${file}:${n}: started_at: must be a date and time such as 2030-01-01T10:00:00Z`,
+    ),
+  );
 });

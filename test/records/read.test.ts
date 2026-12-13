@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { readRuns } from '../../src/records/index.ts';
-import { readLines } from './helpers.ts';
+import { plain, readLines } from './helpers.ts';
 
 const good = { setup: 'cand', task: 'example__repo-1', rep: 2, resolved: true };
 
@@ -30,7 +33,7 @@ test('reads a neutral record: defaults, nulls as absent, stringified fingerprint
     },
   ]);
   assert.deepEqual(problems, []);
-  assert.deepEqual(runs, [
+  assert.deepEqual(plain(runs), [
     {
       setup: 'cand',
       task: 'example__repo-1',
@@ -162,4 +165,48 @@ test('an unreadable file is a problem', () => {
       message: 'missing/runs.jsonl: cannot read the file (ENOENT)',
     },
   ]);
+});
+
+test('a UTF-8 byte order mark at the start of a file is not part of the first line', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'records-'));
+  try {
+    const file = join(dir, 'runs.jsonl');
+    const lines = [JSON.stringify(good), JSON.stringify({ ...good, rep: 3 })].join('\n');
+    writeFileSync(file, `\uFEFF${lines}\n`);
+    const { runs, problems } = readRuns([file]);
+    assert.deepEqual(problems, []);
+    assert.deepEqual(
+      runs.map((r) => [r.rep, r.source.line]),
+      [
+        [2, 1],
+        [3, 2],
+      ],
+    );
+    writeFileSync(file, `\uFEFF\uFEFF${lines}\n`);
+    assert.match(readRuns([file]).problems[0]!.message, /:1: \$: not valid JSON$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a fingerprint key such as __proto__ is kept as plain data', () => {
+  const line = `{"setup":"s","task":"t","rep":1,"resolved":true,"fingerprint":{"__proto__":"y","constructor":3,"toString":true}}`;
+  const { runs, problems } = readLines([line, { ...good, fingerprint: {} }]);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(Object.keys(runs[0]!.fingerprint), ['__proto__', 'constructor', 'toString']);
+  assert.equal(runs[0]!.fingerprint['__proto__'], 'y');
+  assert.equal(runs[0]!.fingerprint['constructor'], '3');
+  assert.equal(Object.getPrototypeOf(runs[0]!.fingerprint), null);
+  assert.equal(runs[1]!.fingerprint['constructor'], undefined);
+  assert.equal(runs[1]!.fingerprint['__proto__'], undefined);
+});
+
+test('the value of a __proto__ fingerprint key is validated like any other', () => {
+  const line = `{"setup":"s","task":"t","rep":1,"resolved":true,"fingerprint":{"__proto__":{"a":1}}}`;
+  const { runs, problems, file } = readLines([line]);
+  assert.deepEqual(runs, []);
+  assert.deepEqual(
+    problems.map((p) => p.message),
+    [`${file}:1: fingerprint.__proto__: must be a string, number or boolean`],
+  );
 });

@@ -6,7 +6,6 @@ export type Measure = 'resolved' | 'tests_broken' | 'quality' | 'cost' | 'time';
 /** How many runs of a setup there are, by status, and what each counted run shipped. */
 export interface SetupSummary {
   readonly name: string;
-  readonly reps: readonly number[];
   readonly runs: { readonly ok: number; readonly void: number; readonly infraError: number };
   readonly fingerprints: readonly {
     readonly fingerprint: Readonly<Record<string, string>>;
@@ -39,6 +38,7 @@ const listed = (items: readonly string[]) =>
     : items.join(', ');
 const where = (run: Run) => `${run.source.file}:${run.source.line}`;
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+const agree = (n: number, singular: string, plural: string) => (n === 1 ? singular : plural);
 
 const OPTIONAL_MEASURES = [
   { measure: 'tests_broken', field: 'tests_broken', get: (r: Run) => r.testsBroken },
@@ -51,16 +51,24 @@ interface Side {
   readonly name: string;
   readonly runs: readonly Run[];
   readonly ok: readonly Run[];
+  /** Every run of a task, in the order of the input. */
+  readonly byTask: ReadonlyMap<string, readonly Run[]>;
+  /** The tasks that have at least one counted run, with those runs by repeat. */
+  readonly okByTask: ReadonlyMap<string, readonly Run[]>;
   readonly tasks: ReadonlySet<string>;
 }
 
 // Differences between the fingerprints of the counted runs, as "key: value (runs), …" lines.
+// Keys are plain data: a key such as `constructor` or `__proto__` is not special.
 function fingerprintDifferences(summary: SetupSummary): string[] {
-  const keys = sorted(new Set(summary.fingerprints.flatMap((f) => Object.keys(f.fingerprint))));
+  const groups = summary.fingerprints.map(
+    ({ fingerprint, runs }) => [new Map(Object.entries(fingerprint)), runs] as const,
+  );
+  const keys = sorted(new Set(groups.flatMap(([fingerprint]) => [...fingerprint.keys()])));
   return keys.flatMap((key) => {
     const runsByValue = new Map<string, number>();
-    for (const { fingerprint, runs } of summary.fingerprints) {
-      const value = fingerprint[key] ?? '(absent)';
+    for (const [fingerprint, runs] of groups) {
+      const value = fingerprint.get(key) ?? '(absent)';
       runsByValue.set(value, (runsByValue.get(value) ?? 0) + runs);
     }
     if (runsByValue.size < 2) return [];
@@ -70,19 +78,23 @@ function fingerprintDifferences(summary: SetupSummary): string[] {
 }
 
 function summarize(side: Side): SetupSummary {
-  const groups = new Map<string, { fingerprint: Readonly<Record<string, string>>; runs: number }>();
+  const groups = new Map<
+    string,
+    { fingerprint: Readonly<Record<string, string>>; text: string; runs: number }
+  >();
   for (const run of side.ok) {
-    const key = JSON.stringify(Object.entries(run.fingerprint).sort(([a], [b]) => byText(a, b)));
-    const group = groups.get(key) ?? { fingerprint: run.fingerprint, runs: 0 };
+    const text = JSON.stringify(Object.entries(run.fingerprint).sort(([a], [b]) => byText(a, b)));
+    const group = groups.get(text) ?? { fingerprint: run.fingerprint, text, runs: 0 };
     group.runs += 1;
-    groups.set(key, group);
+    groups.set(text, group);
   }
   const countOf = (status: Run['status']) => side.runs.filter((r) => r.status === status).length;
   return {
     name: side.name,
-    reps: [...new Set(side.runs.map((r) => r.rep))].sort((a, b) => a - b),
     runs: { ok: side.ok.length, void: countOf('void'), infraError: countOf('infra_error') },
-    fingerprints: [...groups.values()].sort((a, b) => b.runs - a.runs),
+    fingerprints: [...groups.values()]
+      .sort((a, b) => b.runs - a.runs || byText(a.text, b.text))
+      .map(({ fingerprint, runs }) => ({ fingerprint, runs })),
   };
 }
 
@@ -97,6 +109,8 @@ export function selectComparison(
     candidate: string;
     reps?: readonly number[];
     allowMixedFingerprints?: boolean;
+    /** Measures the configuration switches off: they are neither checked nor compared. */
+    switchedOff?: readonly Measure[];
   },
 ): { comparison: Comparison | null; problems: Problem[] } {
   const problems: Problem[] = [];
@@ -125,12 +139,21 @@ export function selectComparison(
   }
   if (problems.length > 0) return { comparison: null, problems };
 
+  const reps = options.reps ? new Set(options.reps) : null;
   const sideOf = (name: string): Side => {
-    const own = runs.filter(
-      (r) => r.setup === name && (!options.reps || options.reps.includes(r.rep)),
-    );
+    const own = runs.filter((r) => r.setup === name && (!reps || reps.has(r.rep)));
     const ok = own.filter((r) => r.status === 'ok');
-    return { name, runs: own, ok, tasks: new Set(own.map((r) => r.task)) };
+    const byTaskOf = (list: readonly Run[]) => {
+      const byTask = new Map<string, Run[]>();
+      for (const run of list) {
+        const group = byTask.get(run.task);
+        if (group) group.push(run);
+        else byTask.set(run.task, [run]);
+      }
+      return byTask;
+    };
+    const byTask = byTaskOf(own);
+    return { name, runs: own, ok, byTask, okByTask: byTaskOf(ok), tasks: new Set(byTask.keys()) };
   };
   const sides = [sideOf(options.baseline), sideOf(options.candidate)] as const;
   const [baseline, candidate] = sides;
@@ -144,8 +167,10 @@ export function selectComparison(
     }
     const seen = new Map<string, Run[]>();
     for (const run of side.runs) {
-      const key = `${run.task}\n${run.rep}`;
-      seen.set(key, [...(seen.get(key) ?? []), run]);
+      const key = JSON.stringify([run.task, run.rep]);
+      const group = seen.get(key);
+      if (group) group.push(run);
+      else seen.set(key, [run]);
     }
     const duplicates = [...seen.values()]
       .filter((group) => group.length > 1)
@@ -161,33 +186,44 @@ export function selectComparison(
 
     // Every task needs the same repeats, or the repeats are not comparable.
     const repsByTask = new Map<string, Set<number>>();
-    for (const run of side.runs) {
-      repsByTask.set(run.task, (repsByTask.get(run.task) ?? new Set()).add(run.rep));
+    for (const [task, taskRuns] of side.byTask) {
+      repsByTask.set(task, new Set(taskRuns.map((r) => r.rep)));
     }
-    const signatures = new Set(
-      [...repsByTask.values()].map((s) => [...s].sort((a, b) => a - b).join(',')),
-    );
+    const repSets = [...repsByTask.values()];
+    const signatures = new Set(repSets.map((s) => [...s].sort((a, b) => a - b).join(',')));
     if (signatures.size > 1) {
       const allReps = [...new Set(side.runs.map((r) => r.rep))].sort((a, b) => a - b);
-      const common = allReps.filter((rep) => [...repsByTask.values()].every((s) => s.has(rep)));
+      const common = allReps.filter((rep) => repSets.every((s) => s.has(rep)));
       const tasksPerRep = allReps
-        .map(
-          (rep) =>
-            `repeat ${rep}: ${count([...repsByTask.values()].filter((s) => s.has(rep)).length, 'task')}`,
-        )
+        .map((rep) => `repeat ${rep}: ${count(repSets.filter((s) => s.has(rep)).length, 'task')}`)
         .join(', ');
-      const extras = [...repsByTask].filter(([, reps]) => reps.size > common.length);
-      const failedFirst = extras.every(([task, reps]) => {
-        const lowest = Math.min(...reps);
-        return !side.runs.some(
-          (r) => r.task === task && r.rep === lowest && r.status === 'ok' && r.resolved === true,
-        );
-      });
+      const extras = [...repsByTask].filter(([, taskReps]) => taskReps.size > common.length);
+      // What each extra task's lowest repeat was, unless one of them was resolved.
+      const atLowest = new Map<string, number>();
+      let failedFirst = true;
+      for (const [task, taskReps] of extras) {
+        const lowest = Math.min(...taskReps);
+        const first = side.byTask.get(task)!.filter((r) => r.rep === lowest);
+        if (first.some((r) => r.status === 'ok' && r.resolved === true)) {
+          failedFirst = false;
+          break;
+        }
+        const outcome = first[0]!.status === 'ok' ? 'unresolved' : first[0]!.status;
+        atLowest.set(outcome, (atLowest.get(outcome) ?? 0) + 1);
+      }
       const use = `--reps ${common.join(',')}`;
       if (common.length > 0 && failedFirst) {
+        const outcomes = ['unresolved', 'void', 'infra_error']
+          .filter((outcome) => atLowest.has(outcome))
+          .map((outcome) => `${atLowest.get(outcome)} ${outcome}`)
+          .join(', ');
+        const lowest =
+          extras.length === 1
+            ? `its lowest repeat was ${atLowest.keys().next().value}`
+            : `none of them was resolved at its lowest repeat (${outcomes})`;
         error(
           'selective-reruns',
-          `setup "${side.name}": ${count(extras.length, 'task')} of ${repsByTask.size} have extra repeats (${tasksPerRep}), and all of them were unresolved at their lowest repeat. Repeats made only on failed tasks bias the comparison; compare only the repeats every task has with ${use}`,
+          `setup "${side.name}": ${count(extras.length, 'task')} of ${repsByTask.size} ${agree(extras.length, 'has', 'have')} extra repeats (${tasksPerRep}), and ${lowest}. Repeats made only on failed tasks bias the comparison; compare only the repeats every task has with ${use}`,
         );
       } else {
         error(
@@ -197,7 +233,7 @@ export function selectComparison(
       }
     }
 
-    const without = sorted(side.tasks).filter((t) => !side.ok.some((r) => r.task === t));
+    const without = sorted(side.tasks).filter((t) => !side.okByTask.has(t));
     if (without.length > 0) {
       error(
         'no-valid-run',
@@ -221,39 +257,37 @@ export function selectComparison(
 
   const measures: Measure[] = ['resolved'];
   const allOk = [...baseline.ok, ...candidate.ok];
+  const counted = new Set(allOk);
+  const switchedOff = new Set<Measure>(options.switchedOff);
   for (const { measure, field, get } of OPTIONAL_MEASURES) {
+    if (switchedOff.has(measure)) continue;
     const withValue = allOk.filter((r) => get(r) !== null).length;
-    if (withValue === allOk.length && withValue > 0) {
-      measures.push(measure);
-    } else if (withValue > 0) {
+    if (withValue === 0) continue;
+    if (withValue < allOk.length) {
       const share = (side: Side) =>
         `${side.ok.filter((r) => get(r) !== null).length} of ${side.ok.length} in "${side.name}"`;
       error(
         'partial-measure',
         `${field} is present on only some counted runs (${share(baseline)}; ${share(candidate)}). Give it on every ok run of both setups, or remove it from all`,
       );
+      continue;
     }
-  }
+    measures.push(measure);
 
-  const suspect = allOk.filter((r) => r.resolved === false && r.costUsd === 0);
-  if (suspect.length > 0) {
-    error(
-      'suspect-infra-failure',
-      `${count(suspect.length, 'ok run')} unresolved with cost_usd 0 look like an infrastructure failure recorded as a task failure; mark them status "infra_error": ${listed(suspect.map(where))}`,
-    );
-  }
-
-  for (const { measure, field, get } of OPTIONAL_MEASURES) {
+    // Cost and time are compared as a ratio of totals. A zero on one counted run can leave
+    // a total at 0 once a resample or a relabelling puts every zero on one side.
     if (measure !== 'cost' && measure !== 'time') continue;
-    if (!measures.includes(measure)) continue;
-    for (const side of sides) {
-      if (side.ok.reduce((total, r) => total + (get(r) ?? 0), 0) === 0) {
-        error(
-          'zero-total',
-          `setup "${side.name}": ${field} sums to 0 over its ok runs, so ${measure} cannot be compared`,
-        );
-      }
-    }
+    const zero = runs.filter((r) => counted.has(r) && !((get(r) ?? 0) > 0));
+    if (zero.length === 0) continue;
+    const unresolved = zero.filter((r) => r.resolved === false);
+    const hint =
+      measure === 'cost' && unresolved.length > 0
+        ? ` ${count(unresolved.length, 'unresolved run')} of them ${agree(unresolved.length, 'looks', 'look')} like an infrastructure failure recorded as a task failure; give ${agree(unresolved.length, 'it', 'them')} status "infra_error".`
+        : '';
+    error(
+      'zero-measure',
+      `${field} is not above 0 on ${count(zero.length, 'counted run')}: ${listed(zero.map(where))}. ${measure} is compared as a ratio of totals, so every counted run needs a value above 0.${hint} Correct the records, or switch ${measure} off in the configuration ("measures": {"${measure}": "off"})`,
+    );
   }
 
   const summaries = [summarize(baseline), summarize(candidate)] as const;
@@ -271,7 +305,7 @@ export function selectComparison(
     if (summary.runs.void > 0 || summary.runs.infraError > 0) {
       warning(
         'excluded-runs',
-        `setup "${summary.name}": ${summary.runs.void} void and ${summary.runs.infraError} infra_error runs are not counted`,
+        `setup "${summary.name}": ${count(summary.runs.void, 'void run')} and ${count(summary.runs.infraError, 'infra_error run')} are not counted`,
       );
     }
   }
@@ -279,7 +313,7 @@ export function selectComparison(
   if (problems.some((p) => p.severity === 'error')) return { comparison: null, problems };
 
   const okByTask = (side: Side, task: string) =>
-    side.ok.filter((r) => r.task === task).sort((a, b) => a.rep - b.rep);
+    [...side.okByTask.get(task)!].sort((a, b) => a.rep - b.rep);
   return {
     comparison: {
       baseline: summaries[0],

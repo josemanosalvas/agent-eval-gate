@@ -5,6 +5,9 @@ import { ExitCode, VERSION } from './meta.ts';
 import { readRuns, selectComparison, type Problem } from './records/index.ts';
 import { render } from './report.ts';
 
+// The measures a configuration can switch off.
+const MEASURES = ['tests_broken', 'quality', 'cost', 'time'] as const;
+
 const errorLines = (problems: readonly Problem[]) =>
   problems.filter((p) => p.severity === 'error').map((p) => p.message);
 
@@ -17,15 +20,21 @@ function execute(
   const { config, errors } = loadConfig(cwd, options.config);
   const failOn = options.failOn ?? config.failOn ?? DEFAULTS.failOn;
   const read = readRuns(options.files);
-  const selected = selectComparison(read.runs, {
-    baseline: options.baseline,
-    candidate: options.candidate,
-    ...(options.reps === undefined ? {} : { reps: options.reps }),
-    allowMixedFingerprints:
-      options.allowMixedFingerprints ||
-      (config.allowMixedFingerprints ?? DEFAULTS.allowMixedFingerprints),
-  });
-  const problems = [...errors, ...errorLines(read.problems), ...errorLines(selected.problems)];
+  // Errors in reading leave runs missing, so selecting among the rest would only add noise.
+  const readErrors = errorLines(read.problems);
+  const selected =
+    readErrors.length > 0
+      ? { comparison: null, problems: [] }
+      : selectComparison(read.runs, {
+          baseline: options.baseline,
+          candidate: options.candidate,
+          ...(options.reps === undefined ? {} : { reps: options.reps }),
+          allowMixedFingerprints:
+            options.allowMixedFingerprints ||
+            (config.allowMixedFingerprints ?? DEFAULTS.allowMixedFingerprints),
+          switchedOff: MEASURES.filter((measure) => config.measures?.[measure] === 'off'),
+        });
+  const problems = [...errors, ...readErrors, ...errorLines(selected.problems)];
   if (problems.length > 0 || selected.comparison === null) {
     err(`${problems.join('\n')}\n`);
     return ExitCode.Usage;

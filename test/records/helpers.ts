@@ -52,3 +52,7 @@ export function pairedRuns(
     ),
   );
 }
+
+/** The runs with ordinary fingerprint objects, which deepEqual can compare with object literals. */
+export const plain = (runs: readonly Run[]) =>
+  runs.map((r) => ({ ...r, fingerprint: { ...r.fingerprint } }));
