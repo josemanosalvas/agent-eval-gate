@@ -11,4 +11,5 @@ export type {
   SetupSummary,
   TaskRuns,
 } from './records/index.ts';
+export { render, type Format } from './report.ts';
 export type { MeasureRow, Result, SetupInfo, Verdict } from './result.ts';
