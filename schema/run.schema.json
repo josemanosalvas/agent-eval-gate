@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "agent-eval-gate/run@1"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "setup": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Name of the setup that made the run."
+    },
+    "task": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Task id; the same id in both setups pairs the runs."
+    },
+    "rep": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Repeat number, from 1."
+    },
+    "status": {
+      "default": "ok",
+      "description": "Only ok runs count. void: the run broke a rule. infra_error: the agent never ran.",
+      "type": "string",
+      "enum": [
+        "ok",
+        "void",
+        "infra_error"
+      ]
+    },
+    "resolved": {
+      "description": "Required when status is ok.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "cost_usd": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "wall_clock_s": {
+      "anyOf": [
+        {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tests_broken": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "quality": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "fingerprint": {
+      "description": "What was shipped: harness, model, thinking level, prompt hashes…",
+      "anyOf": [
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "setup",
+    "task",
+    "rep"
+  ],
+  "additionalProperties": false,
+  "title": "agent-eval-gate run record"
+}

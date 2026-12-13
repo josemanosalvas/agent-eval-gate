@@ -33,7 +33,12 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "node --test \"test/**/*.test.ts\"",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build && publint"
+    "schema": "node scripts/generate-schema.ts",
+    "schema:check": "node scripts/generate-schema.ts --check",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build && npm run schema:check && publint"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

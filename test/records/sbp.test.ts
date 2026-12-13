@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readLines } from './helpers.ts';
+
+interface RowOptions {
+  runId?: string;
+  arm?: string;
+  task?: string;
+  rep?: number;
+  start?: string;
+  end?: string;
+  resolved?: boolean;
+  void?: string | null;
+  output?: number;
+  cost?: number;
+  patchBytes?: number;
+  versions?: unknown;
+}
+
+function row(o: RowOptions = {}) {
+  return {
+    schema: 'plan-execute-evals/sbp-result@1',
+    run_id: o.runId ?? 'example-1-base-r1',
+    arm: o.arm ?? 'base',
+    task: o.task ?? 'example__repo-1',
+    rep: o.rep ?? 1,
+    started_at: o.start ?? '2030-01-01T10:00:00.000Z',
+    ended_at: o.end ?? '2030-01-01T10:05:00.000Z',
+    graded_at: '2030-01-01T11:00:00.000Z',
+    wall_clock_ms: 300000,
+    resolved: o.resolved ?? true,
+    void: o.void ?? null,
+    patch: { bytes: o.patchBytes ?? 100, sha256: 'aaaa' },
+    usage: {
+      price_table: 'example-prices-1',
+      cost_usd_est: o.cost ?? 0.5,
+      by_model_phase: [{ phase: 'solo', output: o.output ?? 1000 }],
+    },
+    benchmark: { name: 'example-bench', commit: 'b'.repeat(40) },
+    runner: {
+      models: { planner: 'example/model-a', executor: null },
+      loop: { seen: [{ phase: 'solo', model: 'example/model-a', thinking: 'high', calls: 3 }] },
+    },
+    variant: {
+      bash_guard: 'allowlist',
+      planner_prompt: { custom: false, sha256: 'c'.repeat(64) },
+      executor_prompt: { custom: false, sha256: 'd'.repeat(64) },
+      prompt_version: null,
+      env_version: 2,
+    },
+    versions: o.versions ?? { repo: { commit: 'e'.repeat(40), dirty: false }, pi: '1.0.0' },
+  };
+}
+
+const infra = (o: RowOptions = {}) =>
+  row({ output: 0, cost: 0, patchBytes: 0, resolved: false, ...o });
+const retry = { start: '2030-01-01T12:00:00.000Z', end: '2030-01-01T12:05:00.000Z' };
+
+test('maps a row to a run', () => {
+  const { runs, problems, file } = readLines([row()]);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(runs, [
+    {
+      setup: 'base',
+      task: 'example__repo-1',
+      rep: 1,
+      status: 'ok',
+      resolved: true,
+      costUsd: 0.5,
+      wallClockS: 300,
+      testsBroken: null,
+      quality: null,
+      fingerprint: {
+        harness: 'eeeeeeeeeeee',
+        pi: '1.0.0',
+        planner: 'example/model-a',
+        thinking_solo: 'high',
+        price_table: 'example-prices-1',
+        planner_prompt: 'cccccccccccc',
+        executor_prompt: 'dddddddddddd',
+        env_version: '2',
+        bash_guard: 'allowlist',
+        benchmark: 'example-bench',
+        benchmark_commit: 'bbbbbbbbbbbb',
+      },
+      source: { file, line: 1 },
+    },
+  ]);
+});
+
+test('re-grades of one session: the last row is its grade', () => {
+  const { runs, file } = readLines([
+    row({ resolved: false }),
+    row({ resolved: true, void: 'broke a rule' }),
+    row({ resolved: true }),
+  ]);
+  assert.equal(runs.length, 1);
+  assert.deepEqual(
+    [runs[0]!.status, runs[0]!.resolved, runs[0]!.source],
+    ['ok', true, { file, line: 3 }],
+  );
+});
+
+test('an infrastructure failure followed by a real session counts the real one', () => {
+  const { runs } = readLines([infra(), row({ ...retry, resolved: false })]);
+  assert.deepEqual(
+    runs.map((r) => [r.status, r.resolved, r.costUsd]),
+    [['ok', false, 0.5]],
+  );
+});
+
+test('an infrastructure failure with no retry is an infra_error run', () => {
+  const { runs } = readLines([
+    infra(),
+    infra({ runId: 'example-2-base-r1', task: 'example__repo-2' }),
+  ]);
+  assert.deepEqual(
+    runs.map((r) => [r.task, r.status, r.resolved]),
+    [
+      ['example__repo-1', 'infra_error', null],
+      ['example__repo-2', 'infra_error', null],
+    ],
+  );
+});
+
+test('zero output tokens alone, or a non-empty patch alone, is not an infrastructure failure', () => {
+  const { runs } = readLines([
+    row({ output: 0, cost: 0, patchBytes: 5 }),
+    row({ runId: 'b', output: 0, cost: 0.1, patchBytes: 0 }),
+    row({ runId: 'c', output: 5, cost: 0, patchBytes: 0 }),
+  ]);
+  assert.deepEqual(
+    runs.map((r) => r.status),
+    ['ok', 'ok', 'ok'],
+  );
+});
+
+test('a void row counts as a void run without a resolved value', () => {
+  const { runs } = readLines([row({ void: 'broke a rule', resolved: false })]);
+  assert.deepEqual([runs[0]!.status, runs[0]!.resolved], ['void', null]);
+});
+
+test('a rerun after a real attempt is set aside, even when the attempt failed', () => {
+  const { runs } = readLines([row({ resolved: false }), row({ ...retry, resolved: true })]);
+  assert.deepEqual(
+    runs.map((r) => [r.status, r.resolved]),
+    [['ok', false]],
+  );
+});
+
+test('the first real session counts after several infrastructure failures', () => {
+  const { runs } = readLines([
+    infra(),
+    infra({ start: '2030-01-02T10:00:00.000Z', end: '2030-01-02T10:01:00.000Z' }),
+    row({ ...retry, resolved: false }),
+  ]);
+  assert.deepEqual(
+    runs.map((r) => [r.status, r.resolved]),
+    [['ok', false]],
+  );
+});
+
+test('reads both layouts of versions', () => {
+  const combined = { repo: { commit: 'a'.repeat(40), dirty: true }, pi: '1.0.0' };
+  const split = {
+    harness: { repo: 'example-harness', commit: 'b'.repeat(40), dirty: false },
+    extension: { repo: 'example-ext', commit: 'c'.repeat(40), dirty: true, prompts: null },
+    t3: '0.2.0',
+    antigravity: '3.1',
+  };
+  const { runs, problems } = readLines([
+    row({ runId: 'a', versions: combined }),
+    row({ runId: 'b', versions: split }),
+    row({ runId: 'c', versions: undefined }),
+  ]);
+  assert.deepEqual(problems, []);
+  const keys = ['harness', 'extension', 'pi', 't3', 'antigravity'];
+  assert.deepEqual(
+    runs.map((r) => keys.map((k) => r.fingerprint[k] ?? null)),
+    [
+      ['aaaaaaaaaaaa+dirty', null, '1.0.0', null, null],
+      ['bbbbbbbbbbbb', 'cccccccccccc+dirty', null, '0.2.0', '3.1'],
+      ['eeeeeeeeeeee', null, '1.0.0', null, null],
+    ],
+  );
+});
+
+test('omits fingerprint keys whose source is absent', () => {
+  const sparse = {
+    ...row(),
+    runner: undefined,
+    variant: undefined,
+    versions: undefined,
+    benchmark: null,
+  };
+  const { runs } = readLines([sparse]);
+  assert.deepEqual(runs[0]!.fingerprint, { price_table: 'example-prices-1' });
+});
+
+test('a row missing a field the adapter needs is an error with file and line', () => {
+  const { runs, problems, file } = readLines([
+    row(),
+    { ...row({ runId: 'b' }), usage: { price_table: 'x' }, wall_clock_ms: 'slow' },
+    { ...row({ runId: 'c' }), arm: undefined },
+  ]);
+  assert.equal(runs.length, 1);
+  assert.deepEqual(
+    problems.map((p) =>
+      p.message.replace(file, 'FILE').replace(/: Invalid input.*|: expected.*/, ''),
+    ),
+    ['FILE:2: wall_clock_ms', 'FILE:2: usage.cost_usd_est', 'FILE:3: arm'],
+  );
+});
+
+test('fields the adapter does not read are ignored', () => {
+  const { runs, problems } = readLines([
+    { ...row(), anything: { else: [1, 2] }, runner: { ...row().runner, extra: 1 } },
+  ]);
+  assert.deepEqual(problems, []);
+  assert.equal(runs.length, 1);
+});
