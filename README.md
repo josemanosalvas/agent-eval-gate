@@ -29,6 +29,39 @@ time: no change detected.
 
 The exit code is 1. The A/A pair (`examples/same.jsonl`, `--candidate same`) returns only different with exit code 0. The planted-better pair (`examples/better.jsonl`, `--candidate better`) returns better, resolved +12.5 pts (p 0.011), with exit code 0.
 
+## Real records
+
+[orchestrator-bench](https://github.com/josemanosalvas/orchestrator-bench) publishes its runs on HARD-51, 51 tasks of SWE-bench Pro, with three repeats per setup. The baseline `base-pi` is the planner alone (claude-opus-5-5 at high); the candidate `ext-pi` is the planner with an executor (claude-opus-5-5 at high → claude-sonnet-5-5 at medium).
+
+```sh
+npm run examples:hard51
+node dist/cli.js examples/hard51.jsonl --baseline base-pi --candidate ext-pi
+```
+
+```text
+only different   candidate ext-pi vs baseline base-pi · 51 tasks · runs per task 2–3 vs 1–3
+
+measure    baseline   candidate   change     bootstrap 95%   p        noise band   detectable
+resolved   96.7%      98.0%       +1.3 pts   [−2.0, +4.6]    0.703    —            ±4.8 pts
+cost       $0.657     $0.693      +5.6%      [−1.6, +13.2]   0.028    —            −6.8% / +7.3%
+time       7.2 min    5.6 min     −22.0%     [−33.9, −7.0]   <0.001   —            −18.4% / +22.5%
+
+resolved: no change detected.
+cost: moved worse, +5.6% (p 0.028, bootstrap 95% interval [−1.6, +13.2]); no tolerance is declared, so this does not make the verdict worse.
+time: moved better, −22.0% (p <0.001, bootstrap 95% interval [−33.9, −7.0]).
+Not better: time moved better, but resolved is not shown non-inferior: a drop of up to 9.2 pts cannot be excluded (margin 5.0 pts).
+Not better: time moved better, but cost moved worse.
+
+warnings
+- Uncalibrated: the baseline has too few runs per task to measure run-to-run noise (at least two on every task are needed), so no change was checked against a noise band.
+- setup "base-pi": 3 void runs and 0 infra_error runs are not counted
+- setup "ext-pi": 1 void run and 0 infra_error runs are not counted
+```
+
+The exit code is 0. The pair is only different: it took 22% less time and cost 5.6% more, and no change in resolve rate was detected. It is not better, because cost moved worse and 51 tasks cannot exclude a drop in resolve rate beyond the 5-point margin. The report is uncalibrated because one baseline task has a single counted run; its other two are void.
+
+`npm run examples:hard51` downloads `records/swebench-pro/results.jsonl` at commit [`ffb17dc`](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/records/swebench-pro/results.jsonl) of the benchmark, checks its SHA-256 and writes the rows with `"hard51": true` to `examples/hard51.jsonl`, which is not committed. No option is set. The whole file is refused, because both setups also ran once on three pilot tasks outside HARD-51; the benchmark's [selection rules](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/records/SELECTION.md) leave those out of this table too. The counted runs are those of its [leaderboard](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/docs/leaderboard.md): 145 of 150 resolved for the planner alone and 149 of 152 for the pair. The leaderboard's mean cost per run ($0.659 and $0.694) weights every run equally; the report averages within each task first, and three tasks have void runs.
+
 ## Run
 
 Node.js 22.19 or later. From a clone:
@@ -69,7 +102,7 @@ One JSON object per line, in one file or several; the optional field `schema` is
 | `quality`      | no                    | number, higher is better                                                      |
 | `fingerprint`  | no                    | object of strings, numbers or booleans: what was shipped                      |
 
-Rows with `"schema": "plan-execute-evals/sbp-result@1"`, the format the `orchestrator-bench` benchmark publishes, are read directly: `arm` is the setup, re-grades of one session count once, as the one latest by `graded_at`, the earliest session of a run by `started_at` that was not an infrastructure failure counts, sessions with no output tokens, no cost and an empty patch are `infra_error`, and the fingerprint is built from the versions, models, thinking levels and prompt hashes in the row.
+Rows with `"schema": "plan-execute-evals/sbp-result@1"`, the format the `orchestrator-bench` benchmark publishes, are read directly: `arm` is the setup, re-grades of one session count once, as the one latest by `graded_at`, the earliest session of a run by `started_at` that was not an infrastructure failure counts, sessions with no output tokens, no cost and an empty patch are `infra_error`, and the fingerprint is built from the versions, models, thinking levels and prompt hashes in the row; a run that never reached a phase takes the thinking level the other runs of its arm show for it.
 
 Refused with exit code 2:
 
@@ -125,4 +158,4 @@ NVIDIA NeMo Evaluator's `nel compare` runs paired tests on repeat-averaged resul
 
 ## Development
 
-`npm run check` runs lint, format check, type check, tests, build, and the schema and example checks. Licence: [MIT](LICENSE).
+`npm run check` runs lint, format check, type check, tests, build, and the schema and example checks. The tests run both examples above and compare each report with this file; the first run downloads the real records (7 MB). Licence: [MIT](LICENSE).
