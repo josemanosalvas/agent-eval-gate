@@ -74,7 +74,7 @@ Each rule, then why it exists.
 - **Void runs.** `void` and `infra_error` runs are not counted, and a task with no counted run is refused. A run that broke a rule does not measure the task.
 - **Selective reruns.** Extra repeats only on tasks unresolved at their lowest repeat are refused. Rerunning only failures gives them more chances and inflates the resolve rate.
 - **Balanced repeats.** Every task must have the same repeats, each once. Repeats chosen per task can depend on outcomes; `--reps` selects the repeats every task has.
-- **Mixed fingerprints.** Counted runs of one setup must share one fingerprint, unless allowed. A setup is one shipped configuration; mixed runs compare a blend.
+- **Mixed fingerprints.** Counted runs of one setup must share one fingerprint, unless allowed. A setup is one shipped configuration; mixed runs compare a blend. An sbp run that stopped before a phase shows no thinking level for it and takes the level the other runs of its arm show, when they all show one: what a run never reached is unknown, not different.
 - **Task sets.** Both setups must cover the same tasks. Inference is paired by task; an unpaired task has no difference.
 - **Measures.** An optional measure must be on every counted run or on none, and cost and time must be above 0 on every counted run unless the measure is switched off. A resample or relabeling can otherwise leave a total at 0, where the log ratio is undefined.
 

@@ -89,7 +89,42 @@ function isInfrastructureFailure(row: SbpRow): boolean {
 
 const short = (hash: string | null | undefined) => hash?.slice(0, 12);
 
-function fingerprintOf(row: SbpRow): Record<string, string> {
+/** The thinking levels a session showed, by phase; a phase it never reached has none. */
+function thinkingOf(row: SbpRow): Map<string, string> {
+  const levels = new Map<string, Set<string>>();
+  for (const { phase, thinking } of row.runner?.loop?.seen ?? []) {
+    if (thinking) levels.set(phase, (levels.get(phase) ?? new Set()).add(thinking));
+  }
+  return new Map([...levels].map(([phase, seen]) => [phase, [...seen].sort().join('+')]));
+}
+
+/**
+ * The thinking level of each phase on which every session of an arm that reached it agrees.
+ * A session that stopped before a phase shows no level for it: the level is unknown, not
+ * different, so the run takes this one.
+ */
+function agreedThinking(rows: readonly SbpRow[]): Map<string, Map<string, string>> {
+  const shown = new Map<string, Map<string, Set<string>>>();
+  for (const row of rows) {
+    const phases = shown.get(row.arm) ?? new Map<string, Set<string>>();
+    for (const [phase, level] of thinkingOf(row)) {
+      phases.set(phase, (phases.get(phase) ?? new Set()).add(level));
+    }
+    shown.set(row.arm, phases);
+  }
+  return new Map(
+    [...shown].map(([arm, phases]) => [
+      arm,
+      new Map(
+        [...phases].flatMap(([phase, levels]): [string, string][] =>
+          levels.size === 1 ? [[phase, [...levels][0]!]] : [],
+        ),
+      ),
+    ]),
+  );
+}
+
+function fingerprintOf(row: SbpRow, agreed: ReadonlyMap<string, string>): Record<string, string> {
   const entries: [string, string][] = [];
   const set = (key: string, value: string | number | null | undefined) => {
     if (value !== null && value !== undefined) entries.push([key, String(value)]);
@@ -104,11 +139,9 @@ function fingerprintOf(row: SbpRow): Record<string, string> {
   set('antigravity', versions?.antigravity);
   set('planner', runner?.models?.planner);
   set('executor', runner?.models?.executor);
-  const thinking = new Map<string, Set<string>>();
-  for (const { phase, thinking: level } of runner?.loop?.seen ?? []) {
-    if (level) thinking.set(phase, (thinking.get(phase) ?? new Set()).add(level));
+  for (const [phase, level] of new Map([...agreed, ...thinkingOf(row)])) {
+    set(`thinking_${phase}`, level);
   }
-  for (const [phase, levels] of thinking) set(`thinking_${phase}`, [...levels].sort().join('+'));
   set('price_table', row.usage.price_table);
   set('planner_prompt', short(variant?.planner_prompt?.sha256));
   set('executor_prompt', short(variant?.executor_prompt?.sha256));
@@ -133,7 +166,8 @@ interface Session {
  * one rank first, ties go to the later line); the earliest session by `started_at`
  * (ties by first line) that was not an infrastructure failure counts and later ones are set
  * aside, wherever they stand in the file. A run id with no real session becomes an
- * `infra_error` run, taken from its latest session.
+ * `infra_error` run, taken from its latest session. A run that never reached a phase takes
+ * the thinking level the other runs of its arm show for it, when they all show one.
  */
 export function adaptSbpRows(entries: readonly SbpEntry[], file: string): Run[] {
   const byRunId = new Map<string, Map<string, Session>>();
@@ -152,15 +186,17 @@ export function adaptSbpRows(entries: readonly SbpEntry[], file: string): Run[] 
     }
     byRunId.set(entry.row.run_id, sessions);
   }
-  const runs: Run[] = [];
-  for (const sessions of byRunId.values()) {
+  const graded = [...byRunId.values()].map((sessions) => {
     const ordered = [...sessions.values()].sort(
       (a, b) => a.started - b.started || a.firstLine - b.firstLine,
     );
     const counted = ordered.find((s) => !isInfrastructureFailure(s.grade.row));
-    const { row, line } = (counted ?? ordered[ordered.length - 1]!).grade;
-    const status = !counted ? 'infra_error' : row.void != null ? 'void' : 'ok';
-    runs.push({
+    return { ...(counted ?? ordered[ordered.length - 1]!).grade, real: counted !== undefined };
+  });
+  const agreed = agreedThinking(graded.map(({ row }) => row));
+  return graded.map(({ row, line, real }): Run => {
+    const status = !real ? 'infra_error' : row.void != null ? 'void' : 'ok';
+    return {
       setup: row.arm,
       task: row.task,
       rep: row.rep,
@@ -170,9 +206,8 @@ export function adaptSbpRows(entries: readonly SbpEntry[], file: string): Run[] 
       wallClockS: row.wall_clock_ms / 1000,
       testsBroken: null,
       quality: null,
-      fingerprint: fingerprintOf(row),
+      fingerprint: fingerprintOf(row, agreed.get(row.arm)!),
       source: { file, line },
-    });
-  }
-  return runs;
+    };
+  });
 }

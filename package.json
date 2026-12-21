@@ -45,6 +45,7 @@
     "schema:check": "node scripts/generate-schema.ts --check",
     "examples": "node scripts/generate-examples.ts",
     "examples:check": "node scripts/generate-examples.ts --check",
+    "examples:hard51": "node scripts/fetch-hard51.ts",
     "gate:examples": "bash scripts/gate-examples.sh",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build && npm run schema:check && npm run examples:check && publint"
   },

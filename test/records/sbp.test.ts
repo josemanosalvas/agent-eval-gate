@@ -16,6 +16,7 @@ interface RowOptions {
   cost?: number;
   patchBytes?: number;
   versions?: unknown;
+  seen?: unknown;
 }
 
 function row(o: RowOptions = {}) {
@@ -40,7 +41,9 @@ function row(o: RowOptions = {}) {
     benchmark: { name: 'example-bench', commit: 'b'.repeat(40) },
     runner: {
       models: { planner: 'example/model-a', executor: null },
-      loop: { seen: [{ phase: 'solo', model: 'example/model-a', thinking: 'high', calls: 3 }] },
+      loop: {
+        seen: o.seen ?? [{ phase: 'solo', model: 'example/model-a', thinking: 'high', calls: 3 }],
+      },
     },
     variant: {
       bash_guard: 'allowlist',
@@ -232,6 +235,47 @@ test('omits fingerprint keys whose source is absent', () => {
   };
   const { runs } = readLines([sparse]);
   assert.deepEqual({ ...runs[0]!.fingerprint }, { price_table: 'example-prices-1' });
+});
+
+const planner = { phase: 'planner', model: 'example/model-a', thinking: 'high', calls: 5 };
+const executor = (thinking: string) => ({ phase: 'executor', model: 'example/model-b', thinking });
+const thinking = (runs: readonly { fingerprint: Readonly<Record<string, string>> }[]) =>
+  runs.map((r) => [r.fingerprint['thinking_planner'], r.fingerprint['thinking_executor'] ?? null]);
+
+test('a run that never reached a phase takes the thinking level its arm shows for it', () => {
+  const { runs, problems } = readLines([
+    row({ runId: 'a', seen: [planner, executor('medium')] }),
+    row({ runId: 'b', rep: 2, seen: [planner], resolved: false, patchBytes: 0, cost: 0.03 }),
+    row({ runId: 'c', arm: 'other', seen: [planner] }),
+  ]);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(
+    runs.map((r) => [r.setup, r.status]),
+    [
+      ['base', 'ok'],
+      ['base', 'ok'],
+      ['other', 'ok'],
+    ],
+  );
+  assert.deepEqual(thinking(runs), [
+    ['high', 'medium'],
+    ['high', 'medium'],
+    ['high', null],
+  ]);
+  assert.deepEqual({ ...runs[1]!.fingerprint }, { ...runs[0]!.fingerprint });
+});
+
+test('a phase with two thinking levels in one arm is not filled in', () => {
+  const { runs } = readLines([
+    row({ runId: 'a', seen: [planner, executor('medium')] }),
+    row({ runId: 'b', rep: 2, seen: [planner, executor('high')] }),
+    row({ runId: 'c', rep: 3, seen: [planner] }),
+  ]);
+  assert.deepEqual(thinking(runs), [
+    ['high', 'medium'],
+    ['high', 'high'],
+    ['high', null],
+  ]);
 });
 
 test('a row missing a field the adapter needs is an error with file and line', () => {
