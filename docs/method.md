@@ -10,25 +10,25 @@ Within each task, the candidate's runs are exchangeable with the baseline's. Thi
 
 **Statistic.** Repeats are averaged within each task; the setups are paired by task (Miller 2024).
 
-| measure                         | statistic                                                       | change shown |
-| ------------------------------- | --------------------------------------------------------------- | ------------ |
-| resolved, tests_broken, quality | $D = \frac1n \sum_i (\bar c_i - \bar b_i)$                      | $D$          |
-| cost, time                      | $L = \log \left( \sum_i \bar c_i \,/\, \sum_i \bar b_i \right)$ | $e^L - 1$    |
+| measure                         | statistic                                                   | change shown |
+| ------------------------------- | ----------------------------------------------------------- | ------------ |
+| resolved, tests_broken, quality | $D = \frac1n \sum_i (\bar c_i - \bar b_i)$                  | $D$          |
+| cost, time                      | $L = \log \left( \sum_i \bar c_i / \sum_i \bar b_i \right)$ | $e^L - 1$    |
 
 **Test.** Two-sided: $p = \min(1,\ 2 \min(p_\le, p_\ge))$.
 
 - resolved: exact stratified conditional test. Given task $i$'s margins ($k^b_i$, $k^c_i$ and $s_i$ successes in all), the candidate's success count is hypergeometric, and $D$ is linear in it, so the exact null distribution of $D$ is the convolution of the per-task distributions on an integer lattice. It is the exact test of a 2×2×K table with $D$ as statistic, and exact McNemar with one run per side. If the run counts make the lattice wider than $2^{23}$ points, the Monte Carlo test below is used instead.
-- the other measures: Monte Carlo relabeling. Each of $B = 10\,000$ draws relabels the runs within every task at random, keeping both run counts, and recomputes the statistic; $p_\le = (1 + \#\{\text{draws} \le \text{observed}\}) / (B + 1)$, and $p_\ge$ likewise, so no p is 0 (Phipson & Smyth 2010). Draws within $10^{-9}$ times the largest absolute value among the observed statistic and the draws count as equal to the observed value.
+- the other measures: Monte Carlo relabeling. Each of $`B = 10\,000`$ draws relabels the runs within every task at random, keeping both run counts, and recomputes the statistic; $`p_\le = (1 + \#\{\text{draws} \le \text{observed}\}) / (B + 1)`$, and $p_\ge$ likewise, so no p is 0 (Phipson & Smyth 2010). Draws within $10^{-9}$ times the largest absolute value among the observed statistic and the draws count as equal to the observed value.
 
-**Bootstrap interval.** Percentile bootstrap over tasks: $10\,000$ resamples of the $n$ tasks with replacement, each task keeping its runs; the central $1 - \alpha$ interval of the statistic from order statistics, shown on the change scale. None with fewer than two tasks.
+**Bootstrap interval.** Percentile bootstrap over tasks: $`10\,000`$ resamples of the $n$ tasks with replacement, each task keeping its runs; the central $1 - \alpha$ interval of the statistic from order statistics, shown on the change scale. None with fewer than two tasks.
 
-**Noise band.** Runs of one setup on one task vary (Bjarnason, Silva & Monperrus 2026); the band measures that variation on the baseline. With $h = \lfloor \min_i k^b_i / 2 \rfloor$, each of $10\,000$ draws takes $2h$ of every task's baseline values without replacement, labels $h$ of them baseline and $h$ candidate, and computes the statistic. The raw band $r$ is the $\lceil (1-\alpha) \cdot 10\,000 \rceil$-th smallest $|\text{statistic}|$. It is rescaled to the comparison's run counts by the ratio of the variances of a difference of means:
+**Noise band.** Runs of one setup on one task vary (Bjarnason, Silva & Monperrus 2026); the band measures that variation on the baseline. With $h = \lfloor \min_i k^b_i / 2 \rfloor$, each of $`10\,000`$ draws takes $2h$ of every task's baseline values without replacement, labels $h$ of them baseline and $h$ candidate, and computes the statistic. The raw band $r$ is the $`\lceil (1-\alpha) \cdot 10\,000 \rceil`$-th smallest $|\text{statistic}|$. It is rescaled to the comparison's run counts by the ratio of the variances of a difference of means:
 
 $$\text{band} = r \sqrt{\frac{\operatorname{mean}_i 1/k^c_i + \operatorname{mean}_i 1/k^b_i}{2/h}}$$
 
 When some task has fewer than two counted baseline runs, $h = 0$, there is no band, and the report is uncalibrated.
 
-**Smallest detectable change.** $\delta = (z_{1-\alpha/2} + z_{0.8})\, \sigma_0$, the change found with 80% power, where $\sigma_0$ is the standard deviation of the statistic under the null: for resolved with the exact test, $\sigma_0^2 = \frac{1}{n^2} \sum_i \left(\frac{N_i}{k^b_i k^c_i}\right)^2 \frac{k^c_i s_i (N_i - s_i)(N_i - k^c_i)}{N_i^2 (N_i - 1)}$ with $N_i = k^b_i + k^c_i$; otherwise the standard deviation over the $B$ relabeling draws (Miller 2024, eq. 10, conditional on the tasks). Normal quantiles use AS 241 (Wichura 1988). It is computed before the Holm correction and without the noise band. It is not reported when $\delta = 0$; for resolved also when $p_{\min} > \alpha$ or $\delta \ge 1$ (100 points).
+**Smallest detectable change.** $\delta = (z_{1-\alpha/2} + z_{0.8}) \sigma_0$, the change found with 80% power, where $\sigma_0$ is the standard deviation of the statistic under the null: for resolved with the exact test, $\sigma_0^2 = \frac{1}{n^2} \sum_i \left(\frac{N_i}{k^b_i k^c_i}\right)^2 \frac{k^c_i s_i (N_i - s_i)(N_i - k^c_i)}{N_i^2 (N_i - 1)}$ with $N_i = k^b_i + k^c_i$; otherwise the standard deviation over the $B$ relabeling draws (Miller 2024, eq. 10, conditional on the tasks). Normal quantiles use AS 241 (Wichura 1988). It is computed before the Holm correction and without the noise band. It is not reported when $\delta = 0$; for resolved also when $p_{\min} > \alpha$ or $\delta \ge 1$ (100 points).
 
 **Smallest attainable p.** For resolved with the exact test, $p_{\min} = \min(1,\ 2 \min(P(D = D_{\min}), P(D = D_{\max})))$ over the null distribution; with one run per side on every task and $d$ tasks whose two runs differ, $p_{\min} = 2 \cdot 0.5^d$. When $p_{\min} > \alpha$, the report says no change could have been detected. The Monte Carlo test cannot give less than $2/(B+1)$; it reports no $p_{\min}$.
 
