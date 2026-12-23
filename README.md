@@ -1,5 +1,3 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
-
 # agent-eval-gate
 
 Compares two coding-agent setups run on the same tasks and prints one verdict: better, worse, or only different. A change counts only when it is larger than the difference between repeat runs of the baseline itself.
