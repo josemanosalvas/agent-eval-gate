@@ -18,8 +18,8 @@ test('bootstrap: same label, same interval; another label draws other resamples'
   assert.equal(bootstrap([1], m, 'x'), null);
 });
 
-// Expected values from running the original JavaScript implementation on the same input.
-test('fnv1a, prng, seedFor and bootstrap reproduce the original implementation', () => {
+// Pinned values: if one changes, every seeded draw changes, and the reports with them.
+test('fnv1a, prng, seedFor and bootstrap give the pinned values', () => {
   assert.deepEqual(
     [fnv1a(''), fnv1a('a'), fnv1a('resolved/diff')],
     [2166136261, 3826002220, 3949341901],
