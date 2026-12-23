@@ -85,7 +85,7 @@ A measure **moved** when its two-sided test passes at alpha (0.05) after the Hol
 | better         | not worse, and a quality measure moved better; or cost or time moved better, neither moved worse, and every quality measure is shown **non-inferior**  |
 | only different | anything else                                                                                                                                          |
 
-**Non-inferior** means a drop larger than the measure's margin is excluded. For resolved, by a lower confidence bound on the mean per-task difference that holds for any number of tasks. The bound is demanding: at alpha 0.05 a 5-point margin needs 104 tasks when every task gives identical results in both setups, and several hundred to a few thousand with ordinary run-to-run variation. For tests_broken and quality, by the bootstrap interval, and only when a margin is declared.
+**Non-inferior** means a drop larger than the measure's margin is excluded. For resolved, by a lower confidence bound on the mean per-task difference that holds for any number of tasks. The bound is demanding: at alpha 0.05 a 5-point margin needs 104 tasks when every task gives identical results in both setups, and more when results vary between runs. For tests_broken and quality, by the bootstrap interval, and only when a margin is declared.
 
 Three terms appear in a report:
 
