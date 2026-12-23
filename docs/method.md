@@ -91,10 +91,10 @@ Each rule, then why it exists. An sbp row is a row in the [`plan-execute-evals/s
 
 ## References
 
-- Miller (2024). Adding Error Bars to Evals. arXiv:2411.00640. Paired per-task inference with repeats averaged; the detectable-effect formula (eq. 10).
-- Bowyer, Aitchison & Ivanova (2025). Position: Don't Use the CLT in LLM Evals With Fewer Than a Few Hundred Datapoints. arXiv:2503.01747. Normal-approximation and bootstrap intervals fail at this size. They recommend Wilson and Bayesian intervals; the exact and randomization tests here are this tool's choice.
-- Bjarnason, Silva & Monperrus (2026). On Randomness in Agentic Evals. arXiv:2602.07150. The size of run-to-run variation.
+- Miller (2024). Adding Error Bars to Evals. [arXiv:2411.00640](https://arxiv.org/abs/2411.00640). Paired per-task inference with repeats averaged; the detectable-effect formula (eq. 10).
+- Bowyer, Aitchison & Ivanova (2025). Position: Don't Use the CLT in LLM Evals With Fewer Than a Few Hundred Datapoints. [arXiv:2503.01747](https://arxiv.org/abs/2503.01747). Normal-approximation and bootstrap intervals fail at this size. They recommend Wilson and Bayesian intervals; the exact and randomization tests here are this tool's choice.
+- Bjarnason, Silva & Monperrus (2026). On Randomness in Agentic Evals. [arXiv:2602.07150](https://arxiv.org/abs/2602.07150). The size of run-to-run variation.
 - Phipson & Smyth (2010). Permutation P-values Should Never Be Zero. Statistical Applications in Genetics and Molecular Biology 9(1).
-- Waudby-Smith & Ramdas (2024). Estimating Means of Bounded Random Variables by Betting. Journal of the Royal Statistical Society Series B 86(1). arXiv:2010.09686. The betting lower bound of resolved.
+- Waudby-Smith & Ramdas (2024). Estimating Means of Bounded Random Variables by Betting. Journal of the Royal Statistical Society Series B 86(1). [arXiv:2010.09686](https://arxiv.org/abs/2010.09686). The betting lower bound of resolved.
 - Holm (1979). A Simple Sequentially Rejective Multiple Test Procedure. Scandinavian Journal of Statistics 6(2), 65–70.
 - Wichura (1988). Algorithm AS 241: The Percentage Points of the Normal Distribution. Applied Statistics 37(3), 477–484.

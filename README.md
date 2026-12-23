@@ -181,7 +181,7 @@ With your records in place of the examples, the report lands in the job summary 
 
 ## Related tools
 
-NVIDIA NeMo Evaluator's `nel compare` runs paired tests on repeat-averaged results against a declared maximum drop, and `evalnoise` measures a noise floor from a separate A/A run. Threshold-based gates (promptfoo, DeepEval, Langfuse's CI gate) compare a score with a fixed number. agent-eval-gate takes its noise band from the baseline's own repeats and ranks quality above cost and time in one verdict for a whole agent setup. The three-way verdict follows criterion.rs and Go's benchstat; taking the threshold from measured noise follows rustc-perf.
+NVIDIA NeMo Evaluator's [`nel compare`](https://docs.nvidia.com/nemo/evaluator/tutorials/compare) runs paired tests on repeat-averaged results against a declared maximum drop, and [`evalnoise`](https://github.com/harshnsawant-source/evalnoise) measures a noise floor from a separate A/A run. Threshold-based gates ([promptfoo](https://github.com/promptfoo/promptfoo), [DeepEval](https://github.com/confident-ai/deepeval), [Langfuse](https://github.com/langfuse/langfuse)'s CI gate) compare a score with a fixed number. agent-eval-gate takes its noise band from the baseline's own repeats and ranks quality above cost and time in one verdict for a whole agent setup. The three-way verdict follows [criterion.rs](https://github.com/bheisler/criterion.rs) and Go's [benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat); taking the threshold from measured noise follows [rustc-perf](https://github.com/rust-lang/rustc-perf).
 
 ## Development
 
