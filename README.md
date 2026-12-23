@@ -102,7 +102,7 @@ One JSON object per line, in one file or several; the optional field `schema` is
 | `quality`      | no                    | number, higher is better                                                      |
 | `fingerprint`  | no                    | object of strings, numbers or booleans: what was shipped                      |
 
-Rows with `"schema": "plan-execute-evals/sbp-result@1"`, the format the `orchestrator-bench` benchmark publishes, are read directly: `arm` is the setup, re-grades of one session count once, as the one latest by `graded_at`, the earliest session of a run by `started_at` that was not an infrastructure failure counts, sessions with no output tokens, no cost and an empty patch are `infra_error`, and the fingerprint is built from the versions, models, thinking levels and prompt hashes in the row; a run that never reached a phase takes the thinking level the other runs of its arm show for it.
+Rows with `"schema": "plan-execute-evals/sbp-result@1"`, the [record format of orchestrator-bench](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/records/README.md#schemas-and-fields), are read directly: `arm` is the setup, re-grades of one session count once, as the one latest by `graded_at`, the earliest session of a run by `started_at` that was not an infrastructure failure counts, sessions with no output tokens, no cost and an empty patch are `infra_error`, and the fingerprint is built from the versions, models, thinking levels and prompt hashes in the row; a run that never reached a phase takes the thinking level the other runs of its arm show for it.
 
 Refused with exit code 2:
 
