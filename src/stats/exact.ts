@@ -96,11 +96,11 @@ function convolve(a: Lattice, b: Lattice, step: number): Lattice {
 /**
  * Exact conditional test of a binary measure (values 0 or 1), stratified by
  * task: an exact test of a 2×2×K table with the mean difference as statistic
- * (exact McNemar with one run per side). Null hypothesis: within each task the candidate's runs are
- * exchangeable with the baseline's. Given each task's margins, the
- * candidate's success count is hypergeometric and the mean difference is
- * linear in it, so the exact null distribution is the convolution of the
- * per-task distributions, computed on an integer lattice.
+ * (exact McNemar with one run per side). Null hypothesis: within each task
+ * the candidate's runs are exchangeable with the baseline's. Given each
+ * task's margins, the candidate's success count is hypergeometric and the
+ * mean difference is linear in it, so the exact null distribution is the
+ * convolution of the per-task distributions, computed on an integer lattice.
  */
 export function exactBinaryTest(tasks: readonly TaskValues[]): ExactBinaryTest {
   const effect = meanDifference(tasks);
