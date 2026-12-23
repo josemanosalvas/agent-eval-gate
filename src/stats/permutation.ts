@@ -1,7 +1,7 @@
 import { prng, seedFor, shuffleFront } from './random.ts';
 import { checkTasks, finite, type TaskValues } from './tasks.ts';
 
-/** Result of a Monte Carlo relabeling test. */
+/** Result of a Monte Carlo relabelling test. */
 export interface PermutationTest {
   /** The observed statistic. */
   readonly effect: number;
@@ -16,10 +16,10 @@ export interface PermutationTest {
 }
 
 /**
- * Monte Carlo relabeling test of any statistic. Null hypothesis: within each
+ * Monte Carlo relabelling test of any statistic. Null hypothesis: within each
  * task the candidate's runs are exchangeable with the baseline's. Each draw
  * relabels the runs within every task at random, keeping each side's run
- * count, and recomputes the statistic; p-values count the observed labeling
+ * count, and recomputes the statistic; p-values count the observed labelling
  * as one draw (Phipson & Smyth 2010), so they are never 0. Draws within a
  * relative 1e-9 of the observed value, scaled by the largest magnitude seen,
  * count as equal to it.
@@ -49,7 +49,7 @@ export function permutationTest(
         else candidate[j - baseline.length] = v;
       });
     }
-    draws[d] = finite(statistic(relabelled), 'the statistic of a relabeling');
+    draws[d] = finite(statistic(relabelled), 'the statistic of a relabelling');
   }
 
   let largest = Math.abs(effect);

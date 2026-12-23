@@ -52,7 +52,7 @@ test('the same label gives the same result; another label or seed draws others',
   );
 });
 
-// Expected values: exact fractions over all 1296 relabelings.
+// Expected values: exact fractions over all 1296 relabellings.
 test('a small continuous case agrees with full enumeration', () => {
   const r = permutationTest(continuous, meanDifference, 'enumerated');
   assert.equal(r.effect, meanDifference(continuous));
@@ -91,8 +91,8 @@ test('identical sides give a large p; a clear shift gives the smallest p, never 
   assert.equal(r.pLower, 1);
 });
 
-test('a draw that reproduces the observed labeling counts as equal despite rounding', () => {
-  // Four equally likely labelings; the observed one is the largest, so pUpper = 1/4.
+test('a draw that reproduces the observed labelling counts as equal despite rounding', () => {
+  // Four equally likely labellings; the observed one is the largest, so pUpper = 1/4.
   const r = permutationTest(tasks([[[0.2, 0.3, 0.1], [0.7]]]), meanDifference, 'ties');
   withinMonteCarlo(r.pUpper, 0.25, 10000, 'pUpper');
 });
