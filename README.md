@@ -185,4 +185,8 @@ NVIDIA NeMo Evaluator's [`nel compare`](https://docs.nvidia.com/nemo/evaluator/t
 
 ## Development
 
-`npm run check` runs lint, format check, type check, tests, build, and the schema and example checks. The tests run both examples above and compare each report with this file; the first run downloads the real records (7 MB). Licence: [MIT](LICENSE).
+`npm run check` runs lint, format check, type check, tests, build, and the schema and example checks. The tests run both examples above and compare each report with this file; the first run downloads the real records (7 MB).
+
+## Licence
+
+[MIT](LICENSE)
