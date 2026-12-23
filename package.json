@@ -15,6 +15,7 @@
     "url": "https://github.com/josemanosalvas/agent-eval-gate/issues"
   },
   "license": "MIT",
+  "author": "José Manosalvas",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/josemanosalvas/agent-eval-gate.git"
