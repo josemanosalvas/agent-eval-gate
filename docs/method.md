@@ -67,10 +67,10 @@ Comparisons of a bootstrap interval with a margin or tolerance allow $10^{-9}$ o
 
 ## Input rules
 
-Each rule, then why it exists.
+Each rule, then why it exists. An sbp row is a row in the [`plan-execute-evals/sbp-result@1` format of orchestrator-bench](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/records/README.md#schemas-and-fields).
 
 - **Re-grades.** sbp rows of one session (same start and end) are one run, graded by the row with the latest `graded_at`; rows without one rank first, and ties go to the later line. A re-grade is not a new run; counting it would add a repeat that never ran.
-- **Infrastructure failures.** sbp sessions with no output tokens, no cost and an empty patch are `infra_error`; the earliest real session of a run, by `started_at`, counts and later ones are set aside. Neutral `ok` runs with `cost_usd` 0 are refused when cost is compared; an unresolved one is probably an infrastructure failure. The agent never ran, so the run says nothing about the setup; counted as a task failure, it charges an outage to the setup that had it.
+- **Infrastructure failures.** sbp sessions with no output tokens, no cost and an empty patch are `infra_error`; the earliest real session of a run, by `started_at`, counts and later ones are set aside. `ok` runs in the tool's own record format with `cost_usd` 0 are refused when cost is compared; an unresolved one is probably an infrastructure failure. The agent never ran, so the run says nothing about the setup; counted as a task failure, it charges an outage to the setup that had it.
 - **Void runs.** `void` and `infra_error` runs are not counted, and a task with no counted run is refused. A run that broke a rule does not measure the task.
 - **Selective reruns.** Extra repeats only on tasks unresolved at their lowest repeat are refused. Rerunning only failures gives them more chances and inflates the resolve rate.
 - **Balanced repeats.** Every task must have the same repeats, each once. Repeats chosen per task can depend on outcomes; `--reps` selects the repeats every task has.

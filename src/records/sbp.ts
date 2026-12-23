@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { plainRecord } from './plain.ts';
 import type { Run } from './types.ts';
 
-/** The value of `schema` of the rows `orchestrator-bench` publishes. */
+/**
+ * The value of `schema` on the result rows `orchestrator-bench` publishes. They are called
+ * sbp rows here, after its SWE-bench Pro runner.
+ */
 export const SBP_SCHEMA = 'plan-execute-evals/sbp-result@1';
 
 const text = z.string().nullish();
