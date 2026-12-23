@@ -4,6 +4,17 @@ Compares two coding-agent setups run on the same tasks and prints one verdict: b
 
 A setup is anything shipped with a coding agent: harness, model, thinking level, skills, prompts, rules, hooks. The tool reads JSONL run records and gates CI by exit code; it runs no agent and owns no tasks.
 
+## Install
+
+Node.js 22.19 or later. The tool is not on npm. Build it from a clone:
+
+```sh
+git clone https://github.com/josemanosalvas/agent-eval-gate
+cd agent-eval-gate
+npm ci && npm run build
+node dist/cli.js --help
+```
+
 ## Example
 
 `examples/` holds synthetic records: 40 tasks, 3 repeats per setup, and a planted drop in resolve rate in `worse`.
@@ -59,15 +70,6 @@ warnings
 The exit code is 0. The pair is only different: it took 22% less time and cost 5.6% more, and no change in resolve rate was detected. It is not better, because cost moved worse and 51 tasks cannot exclude a drop in resolve rate beyond the 5-point margin. The report is uncalibrated because one baseline task has a single counted run; its other two are void.
 
 `npm run examples:hard51` downloads `records/swebench-pro/results.jsonl` at commit [`ffb17dc`](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/records/swebench-pro/results.jsonl) of the benchmark, checks its SHA-256 and writes the rows with `"hard51": true` to `examples/hard51.jsonl`, which is not committed. No option is set. The whole file is refused, because both setups also ran once on three pilot tasks outside HARD-51; the benchmark's [selection rules](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/records/SELECTION.md) leave those out of this table too. The counted runs are those of its [leaderboard](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/docs/leaderboard.md): 145 of 150 resolved for the planner alone and 149 of 152 for the pair. The leaderboard's mean cost per run ($0.659 and $0.694) weights every run equally; the report averages within each task first, and three tasks have void runs.
-
-## Run
-
-Node.js 22.19 or later. From a clone:
-
-```sh
-npm ci && npm run build
-node dist/cli.js --help
-```
 
 ## Verdict
 
