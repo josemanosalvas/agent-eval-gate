@@ -84,8 +84,8 @@ Each rule, then why it exists. An sbp row is a row in the [`plan-execute-evals/s
 - The noise band measures rerun noise within the baseline's repeats. It does not see drift between batches run at different times, nor the effect of harmless prompt changes.
 - The rescaling of the band matches the variance exactly only for a mean difference with the same run counts on every task; for the log ratio and for unequal run counts it is an approximation.
 - Bootstrap intervals are too narrow when few tasks differ (Bowyer, Aitchison & Ivanova 2025). A change is therefore called on the tests, never on an interval excluding 0, and a report can show such an interval next to "no change detected". The non-inferiority of tests_broken and quality and the tolerance decisions still rest on these intervals.
-- The betting bound of resolved is conservative: in simulation at the boundary it claims non-inferiority in at most about 0.6% of runs, often none, against a nominal 2.5%, and it needs about two to four times the tasks an asymptotic interval would.
-- Each family is held at alpha separately. With tolerances declared, identical setups can fail the gate more often than alpha/2: about 6% in simulation with a tolerance of 0 on cost and time and three repeats.
+- The betting bound of resolved is conservative: at the boundary it claims non-inferiority no more often than the nominal 2.5% (`test/stats/betting.test.ts` checks one case), and it needs more tasks than an asymptotic interval would.
+- Each family is held at alpha separately. With tolerances declared, identical setups can fail the gate more often than alpha/2.
 - Exact conditional tests are conservative: the attained level is at most $\alpha$, often below it.
 - The seeded draws make results reproducible, not exact: the Monte Carlo p-values, intervals and bands are estimates.
 
