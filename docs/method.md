@@ -4,7 +4,7 @@ Tasks $i = 1, \dots, n$. For one measure, task $i$ has baseline values $b_{i1}, 
 
 ## Null hypothesis
 
-Within each task, the candidate's runs are exchangeable with the baseline's. This is what holds if the candidate's runs are more repeats of the baseline: the labels then carry no information, and every relabeling of a task's runs that keeps both run counts is as likely as the observed one. Relabeling happens within tasks only, so differences in task difficulty do not enter the null distribution. All inference is conditional on the task set.
+Within each task, the candidate's runs are exchangeable with the baseline's. This is what holds if the candidate's runs are more repeats of the baseline: the labels then carry no information, and every relabelling of a task's runs that keeps both run counts is as likely as the observed one. Relabelling happens within tasks only, so differences in task difficulty do not enter the null distribution. All inference is conditional on the task set.
 
 ## Per measure
 
@@ -18,7 +18,7 @@ Within each task, the candidate's runs are exchangeable with the baseline's. Thi
 **Test.** Two-sided: $p = \min(1,\ 2 \min(p_\le, p_\ge))$.
 
 - resolved: exact stratified conditional test. Given task $i$'s margins ($k^b_i$, $k^c_i$ and $s_i$ successes in all), the candidate's success count is hypergeometric, and $D$ is linear in it, so the exact null distribution of $D$ is the convolution of the per-task distributions on an integer lattice. It is the exact test of a 2×2×K table with $D$ as statistic, and exact McNemar with one run per side. If the run counts make the lattice wider than $2^{23}$ points, the Monte Carlo test below is used instead.
-- the other measures: Monte Carlo relabeling. Each of $`B = 10\,000`$ draws relabels the runs within every task at random, keeping both run counts, and recomputes the statistic; $`p_\le = (1 + \#\{\text{draws} \le \text{observed}\}) / (B + 1)`$, and $p_\ge$ likewise, so no p is 0 (Phipson & Smyth 2010). Draws within $10^{-9}$ times the largest absolute value among the observed statistic and the draws count as equal to the observed value.
+- the other measures: Monte Carlo relabelling. Each of $`B = 10\,000`$ draws relabels the runs within every task at random, keeping both run counts, and recomputes the statistic; $`p_\le = (1 + \#\{\text{draws} \le \text{observed}\}) / (B + 1)`$, and $p_\ge$ likewise, so no p is 0 (Phipson & Smyth 2010). Draws within $10^{-9}$ times the largest absolute value among the observed statistic and the draws count as equal to the observed value.
 
 **Bootstrap interval.** Percentile bootstrap over tasks: $`10\,000`$ resamples of the $n$ tasks with replacement, each task keeping its runs; the central $1 - \alpha$ interval of the statistic from order statistics, shown on the change scale. None with fewer than two tasks.
 
@@ -28,7 +28,7 @@ $$\text{band} = r \sqrt{\frac{\operatorname{mean}_i 1/k^c_i + \operatorname{mean
 
 When some task has fewer than two counted baseline runs, $h = 0$, there is no band, and the report is uncalibrated.
 
-**Smallest detectable change.** $\delta = (z_{1-\alpha/2} + z_{0.8}) \sigma_0$, the change found with 80% power, where $\sigma_0$ is the standard deviation of the statistic under the null: for resolved with the exact test, $\sigma_0^2 = \frac{1}{n^2} \sum_i \left(\frac{N_i}{k^b_i k^c_i}\right)^2 \frac{k^c_i s_i (N_i - s_i)(N_i - k^c_i)}{N_i^2 (N_i - 1)}$ with $N_i = k^b_i + k^c_i$; otherwise the standard deviation over the $B$ relabeling draws (Miller 2024, eq. 10, conditional on the tasks). Normal quantiles use AS 241 (Wichura 1988). It is computed before the Holm correction and without the noise band. It is not reported when $\delta = 0$; for resolved also when $p_{\min} > \alpha$ or $\delta \ge 1$ (100 points).
+**Smallest detectable change.** $\delta = (z_{1-\alpha/2} + z_{0.8}) \sigma_0$, the change found with 80% power, where $\sigma_0$ is the standard deviation of the statistic under the null: for resolved with the exact test, $\sigma_0^2 = \frac{1}{n^2} \sum_i \left(\frac{N_i}{k^b_i k^c_i}\right)^2 \frac{k^c_i s_i (N_i - s_i)(N_i - k^c_i)}{N_i^2 (N_i - 1)}$ with $N_i = k^b_i + k^c_i$; otherwise the standard deviation over the $B$ relabelling draws (Miller 2024, eq. 10, conditional on the tasks). Normal quantiles use AS 241 (Wichura 1988). It is computed before the Holm correction and without the noise band. It is not reported when $\delta = 0$; for resolved also when $p_{\min} > \alpha$ or $\delta \ge 1$ (100 points).
 
 **Smallest attainable p.** For resolved with the exact test, $p_{\min} = \min(1,\ 2 \min(P(D = D_{\min}), P(D = D_{\max})))$ over the null distribution; with one run per side on every task and $d$ tasks whose two runs differ, $p_{\min} = 2 \cdot 0.5^d$. When $p_{\min} > \alpha$, the report says no change could have been detected. The Monte Carlo test cannot give less than $2/(B+1)$; it reports no $p_{\min}$.
 
@@ -76,7 +76,7 @@ Each rule, then why it exists. An sbp row is a row in the [`plan-execute-evals/s
 - **Balanced repeats.** Every task must have the same repeats, each once. Repeats chosen per task can depend on outcomes; `--reps` selects the repeats every task has.
 - **Mixed fingerprints.** Counted runs of one setup must share one fingerprint, unless allowed. A setup is one shipped configuration; mixed runs compare a blend. An sbp run that stopped before a phase shows no thinking level for it and takes the level the other runs of its arm show, when they all show one: what a run never reached is unknown, not different.
 - **Task sets.** Both setups must cover the same tasks. Inference is paired by task; an unpaired task has no difference.
-- **Measures.** An optional measure must be on every counted run or on none, and cost and time must be above 0 on every counted run unless the measure is switched off. A resample or relabeling can otherwise leave a total at 0, where the log ratio is undefined.
+- **Measures.** An optional measure must be on every counted run or on none, and cost and time must be above 0 on every counted run unless the measure is switched off. A resample or relabelling can otherwise leave a total at 0, where the log ratio is undefined.
 
 ## Limits
 
@@ -92,7 +92,7 @@ Each rule, then why it exists. An sbp row is a row in the [`plan-execute-evals/s
 ## References
 
 - Miller (2024). Adding Error Bars to Evals. [arXiv:2411.00640](https://arxiv.org/abs/2411.00640). Paired per-task inference with repeats averaged; the detectable-effect formula (eq. 10).
-- Bowyer, Aitchison & Ivanova (2025). Position: Don't Use the CLT in LLM Evals With Fewer Than a Few Hundred Datapoints. [arXiv:2503.01747](https://arxiv.org/abs/2503.01747). Normal-approximation and bootstrap intervals fail at this size. They recommend Wilson and Bayesian intervals; the exact and randomization tests here are this tool's choice.
+- Bowyer, Aitchison & Ivanova (2025). Position: Don't Use the CLT in LLM Evals With Fewer Than a Few Hundred Datapoints. [arXiv:2503.01747](https://arxiv.org/abs/2503.01747). Normal-approximation and bootstrap intervals fail at this size. They recommend Wilson and Bayesian intervals; the exact and randomisation tests here are this tool's choice.
 - Bjarnason, Silva & Monperrus (2026). On Randomness in Agentic Evals. [arXiv:2602.07150](https://arxiv.org/abs/2602.07150). The size of run-to-run variation.
 - Phipson & Smyth (2010). Permutation P-values Should Never Be Zero. Statistical Applications in Genetics and Molecular Biology 9(1).
 - Waudby-Smith & Ramdas (2024). Estimating Means of Bounded Random Variables by Betting. Journal of the Royal Statistical Society Series B 86(1). [arXiv:2010.09686](https://arxiv.org/abs/2010.09686). The betting lower bound of resolved.

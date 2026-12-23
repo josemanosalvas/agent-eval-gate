@@ -1,7 +1,7 @@
 import { sum } from './descriptive.ts';
 import { meanDifference, type TaskValues } from './tasks.ts';
 
-/** Result of a test of the paired mean difference against within-task relabeling. */
+/** Result of a test of the paired mean difference against within-task relabelling. */
 export interface ExactBinaryTest {
   /** The observed mean difference, candidate − baseline. */
   readonly effect: number;

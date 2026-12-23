@@ -36,7 +36,7 @@ test('pMin is 2 · 0.5^D with D discordant single-run tasks, whatever their dire
 });
 
 // Expected values: exact fractions, by convolution of per-task hypergeometric
-// distributions and by full enumeration of within-task relabelings (both agree).
+// distributions and by full enumeration of within-task relabellings (both agree).
 const reference = [
   {
     name: 'balanced, 2 runs per side',
@@ -100,7 +100,7 @@ const reference = [
   },
 ];
 
-test('balanced and unequal repeats match exact enumeration of relabelings', () => {
+test('balanced and unequal repeats match exact enumeration of relabellings', () => {
   for (const { name, spec, informativeTasks, ...expected } of reference) {
     const r = exactBinaryTest(binary(spec));
     for (const [key, value] of Object.entries(expected)) {
