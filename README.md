@@ -69,11 +69,15 @@ warnings
 
 The exit code is 0. The pair is only different: it took 22% less time and cost 5.6% more, and no change in resolve rate was detected. It is not better, because cost moved worse and 51 tasks cannot exclude a drop in resolve rate beyond the 5-point margin. The report is uncalibrated because one baseline task has a single counted run; its other two are void.
 
-`npm run examples:hard51` downloads `records/swebench-pro/results.jsonl` at commit [`ffb17dc`](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/records/swebench-pro/results.jsonl) of the benchmark, checks its SHA-256 and writes the rows with `"hard51": true` to `examples/hard51.jsonl`, which is not committed. No option is set. The whole file is refused, because both setups also ran once on three pilot tasks outside HARD-51; the benchmark's [selection rules](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/records/SELECTION.md) leave those out of this table too. The counted runs are those of its [leaderboard](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/docs/leaderboard.md): 145 of 150 resolved for the planner alone and 149 of 152 for the pair. The leaderboard's mean cost per run ($0.659 and $0.694) weights every run equally; the report averages within each task first, and three tasks have void runs.
+`npm run examples:hard51` downloads the benchmark's `records/swebench-pro/results.jsonl` at commit [`ffb17dc`](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/records/swebench-pro/results.jsonl), checks its SHA-256 and writes the rows with `"hard51": true` to `examples/hard51.jsonl`. That file is not committed. The comparison uses the default settings.
+
+The whole file is refused: both setups also ran once on three pilot tasks outside HARD-51. The benchmark's [selection rules](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/records/SELECTION.md) leave those tasks out too.
+
+The counted runs are those of the [leaderboard](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/docs/leaderboard.md): 145 of 150 resolved for the planner alone and 149 of 152 for the pair. The leaderboard's mean cost per run ($0.659 and $0.694) weights every run equally. The report averages within each task first, and three tasks have void runs.
 
 ## Verdict
 
-A measure **moved** when its two-sided test passes at alpha (0.05) after the Holm correction within its family, and its change lies outside the **noise band**: how far apart random halves of the baseline's own repeats land, at the 1 − alpha quantile, rescaled to the comparison's run counts.
+A measure **moved** when its two-sided test passes at alpha (0.05) after the Holm correction, and its change lies outside the **noise band**: how far apart random halves of the baseline's own repeats land, at the 1 − alpha quantile, rescaled to the comparison's run counts. The correction is applied to the quality measures and to cost and time separately.
 
 | verdict        | when                                                                                                                                                   |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -83,7 +87,13 @@ A measure **moved** when its two-sided test passes at alpha (0.05) after the Hol
 
 **Non-inferior** means a drop larger than the measure's margin is excluded. For resolved, by a lower confidence bound on the mean per-task difference that holds for any number of tasks. The bound is demanding: at alpha 0.05 a 5-point margin needs 104 tasks when every task gives identical results in both setups, and several hundred to a few thousand with ordinary run-to-run variation. For tests_broken and quality, by the bootstrap interval, and only when a margin is declared.
 
-In a report, **uncalibrated** means some baseline task has fewer than two counted runs, so no noise band exists and changes are called on the tests alone. **None could have been** (detected) means so few tasks had differing resolve outcomes that the smallest p the exact test can give is above alpha. **detectable** is the smallest change the test finds with 80% power, before the Holm correction and without the noise band; it is a dash when it is 0; for resolved also when no result could pass the test or the change would be 100 points or more. The exact method and its limits are in [docs/method.md](docs/method.md).
+Three terms appear in a report:
+
+- **uncalibrated**: some baseline task has fewer than two counted runs. There is no noise band, and changes are called on the tests alone.
+- **none could have been**: so few tasks had differing resolve outcomes that the smallest p the exact test can give is above alpha.
+- **detectable**: the smallest change the test finds with 80% power, before the Holm correction and without the noise band. It is a dash when that change is 0. For resolved it is also a dash when no result could pass the test, or when the change would be 100 points or more.
+
+The method and its limits are in [docs/method.md](docs/method.md).
 
 ## Records
 
@@ -102,7 +112,13 @@ One JSON object per line, in one file or several; the optional field `schema` is
 | `quality`      | no                    | number, higher is better                                                      |
 | `fingerprint`  | no                    | object of strings, numbers or booleans: what was shipped                      |
 
-Rows with `"schema": "plan-execute-evals/sbp-result@1"`, the [record format of orchestrator-bench](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/records/README.md#schemas-and-fields), are read directly: `arm` is the setup, re-grades of one session count once, as the one latest by `graded_at`, the earliest session of a run by `started_at` that was not an infrastructure failure counts, sessions with no output tokens, no cost and an empty patch are `infra_error`, and the fingerprint is built from the versions, models, thinking levels and prompt hashes in the row; a run that never reached a phase takes the thinking level the other runs of its arm show for it.
+Rows with `"schema": "plan-execute-evals/sbp-result@1"` are read directly. This is the [record format of orchestrator-bench](https://github.com/josemanosalvas/orchestrator-bench/blob/ffb17dcf6682e1e27908eed8218706a3dba0c9c0/records/README.md#schemas-and-fields). The rows become run records like this:
+
+- `arm` is the setup.
+- A session graded more than once counts once, by its latest `graded_at`.
+- A session with no output tokens, no cost and an empty patch is an `infra_error`.
+- When a run has several sessions, the earliest by `started_at` that is not an `infra_error` counts.
+- The fingerprint is built from the versions, models, thinking levels and prompt hashes in the row. A run that never reached a phase takes the thinking level the other runs of its arm show for it.
 
 Refused with exit code 2:
 
@@ -141,7 +157,17 @@ The config file, with every default, a margin on quality and a tolerance on cost
 
 `alpha` is from 0.001 to 0.2. A **margin** is how far a quality measure may fall and still count as non-inferior: for resolved a fraction of tasks below 1 (0.05 is 5 points), for tests_broken in tests, for quality in score. tests_broken and quality have no default margin; without one, a cost or time gain cannot make the verdict better. A **tolerance** is a relative increase of cost or time; there is none by default. Every measure but `resolved` can be set to `"off"`. Command-line flags override the file.
 
-Formats: `text` (coloured on a terminal unless `NO_COLOR` is set), `markdown` for a CI job summary, and `json` with `schemaVersion`, `verdict` (`better`, `worse` or `different`), `passed`, every number in the report, and per measure the margin or tolerance in force and, for quality measures, the non-inferiority bound and whether it was shown; the bound decides only the cost and time route. Exit codes: 0 when the gate passes; 1 when the verdict is worse, or only different with `--fail-on different`; 2 for invalid usage, input or configuration, or an internal error, with the errors on stderr.
+Formats:
+
+- `text`: coloured on a terminal unless `NO_COLOR` is set.
+- `markdown`: for a CI job summary.
+- `json`: `schemaVersion`, `verdict` (`better`, `worse` or `different`), `passed` and every number in the report. Each measure carries the margin or tolerance in force. Quality measures also carry the non-inferiority bound and whether it was shown.
+
+Exit codes:
+
+- 0: the gate passes.
+- 1: the verdict is worse, or only different with `--fail-on different`.
+- 2: invalid usage, input or configuration, or an internal error. The errors go to stderr.
 
 ## CI
 
