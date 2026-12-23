@@ -131,14 +131,15 @@ Refused with exit code 2:
 
 ## Options
 
-| option                          | default                                                     |
-| ------------------------------- | ----------------------------------------------------------- |
-| `--baseline`, `--candidate`     | required: the setup names                                   |
-| `--reps <list>`                 | all repeats; `1,2,3` takes only those                       |
-| `--config <file>`               | `agent-eval-gate.json` in the working directory, if present |
-| `--format text\|json\|markdown` | `text`                                                      |
-| `--fail-on worse\|different`    | `worse`                                                     |
-| `--allow-mixed-fingerprints`    | off                                                         |
+| option                          | meaning                                              | default                                                     |
+| ------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------- |
+| `--baseline <setup>`            | setup to compare against                             | required                                                    |
+| `--candidate <setup>`           | setup under test                                     | required                                                    |
+| `--reps <list>`                 | repeats to include, e.g. `1,2,3`                     | all                                                         |
+| `--config <file>`               | configuration file                                   | `agent-eval-gate.json` in the working directory, if present |
+| `--format text\|json\|markdown` | output format                                        | `text`                                                      |
+| `--fail-on worse\|different`    | verdict that fails the gate                          | `worse`                                                     |
+| `--allow-mixed-fingerprints`    | accept runs of one setup with differing fingerprints | off                                                         |
 
 The config file, with every default, a margin on quality and a tolerance on cost (JSON Schema in [schema/config.schema.json](schema/config.schema.json)):
 
