@@ -1,7 +1,12 @@
 export { bettingEvidence, bettingLowerBound } from './betting.ts';
 export { bootstrap } from './bootstrap.ts';
 export { mean, round, sum } from './descriptive.ts';
-export { exactBinaryTest, informativeTasks, type ExactBinaryTest } from './exact.ts';
+export {
+  LatticeTooFineError,
+  exactBinaryTest,
+  informativeTasks,
+  type ExactBinaryTest,
+} from './exact.ts';
 export { holm } from './holm.ts';
 export { noiseBand } from './noise.ts';
 export { normalQuantile, smallestDetectableEffect } from './normal.ts';

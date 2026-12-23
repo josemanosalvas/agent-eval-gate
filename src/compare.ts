@@ -4,6 +4,7 @@ import type { Comparison, Measure, Run } from './records/index.ts';
 import { count, fieldProblems } from './records/issues.ts';
 import type { MeasureRow, Result, SetupInfo, Verdict } from './result.ts';
 import {
+  LatticeTooFineError,
   bettingEvidence,
   bettingLowerBound,
   bootstrap,
@@ -109,7 +110,7 @@ function analyze(
       pMin = exact.pMin;
       informative = exact.informativeTasks;
     } catch (error) {
-      if (!(error instanceof RangeError && error.message.includes('too fine'))) throw error;
+      if (!(error instanceof LatticeTooFineError)) throw error;
       informative = informativeTasks(tasks);
     }
   }

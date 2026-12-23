@@ -36,6 +36,9 @@ export function informativeTasks(tasks: readonly TaskValues[]): number {
 /** Largest number of lattice points the exact null distribution may span. */
 const MAX_LATTICE = 2 ** 23;
 
+/** Thrown when the run counts make the null lattice too fine for an exact test. */
+export class LatticeTooFineError extends RangeError {}
+
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
 
 /**
@@ -130,7 +133,9 @@ export function exactBinaryTest(tasks: readonly TaskValues[]): ExactBinaryTest {
     step = gcd(step, w);
   }
   if (!Number.isSafeInteger(scale) || span / step > MAX_LATTICE) {
-    throw new RangeError('the run counts make the null lattice too fine for an exact test');
+    throw new LatticeTooFineError(
+      'the run counts make the null lattice too fine for an exact test',
+    );
   }
 
   // Within a group of equal weight, convolve densely over the summed success count.
