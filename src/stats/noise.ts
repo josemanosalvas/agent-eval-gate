@@ -4,11 +4,11 @@ import { checkTasks, finite, type TaskValues } from './tasks.ts';
 
 /**
  * A/A noise band: how far apart two sets of the baseline's own runs land on
- * a statistic. With h = ⌊min_i kb_i / 2⌋, each
- * draw takes 2h of every task's baseline values without replacement, labels
- * one half baseline and the other candidate, and computes the statistic. The
- * band is the `level` quantile of |statistic| over the draws (the order
- * statistic ⌈level · draws⌉), scaled to this comparison's run counts by
+ * a statistic. With h = ⌊min_i kb_i / 2⌋, each draw takes 2h of every task's
+ * baseline values without replacement, labels one half baseline and the
+ * other candidate, and computes the statistic. The band is the `level`
+ * quantile of |statistic| over the draws (the order statistic
+ * ⌈level · draws⌉), scaled to this comparison's run counts by
  * √((mean_i 1/kc_i + mean_i 1/kb_i) / (2/h)), the ratio of the variances of
  * a difference of means. Null (uncalibrated) unless every task has at least
  * two baseline values.
